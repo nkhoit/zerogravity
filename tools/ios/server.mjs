@@ -17,7 +17,8 @@ const probe = `(() => {
   sessionStorage.loads = window.__loads = Number(sessionStorage.loads ?? 0) + 1; say('PAGE load ' + window.__loads);
   window.__touches = [];
   for (const t of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) addEventListener(t, (e) => { const c = e.changedTouches[0]; window.__touches.push({ type: t, n: e.touches.length, at: c ? c.clientX + ',' + c.clientY : '' }); }, { capture: true, passive: true });
-  (async () => { for (;;) { try { const r = await fetch('/__next'); if (r.status !== 200) continue; const { id, code } = await r.json(); let v; try { v = await (0, eval)(code); } catch (e) { v = 'threw ' + e.message; } await fetch('/__answer/' + id, { method: 'POST', body: String(v) }); } catch { await new Promise((k) => setTimeout(k, 300)); } } })();
+  // Only the page in front answers, so a tab left behind cannot speak for the home screen version.
+  (async () => { for (;;) { try { if (document.hidden) { await new Promise((k) => setTimeout(k, 300)); continue; } const r = await fetch('/__next'); if (r.status !== 200) continue; const { id, code } = await r.json(); let v; try { v = await (0, eval)(code); } catch (e) { v = 'threw ' + e.message; } await fetch('/__answer/' + id, { method: 'POST', body: String(v) }); } catch { await new Promise((k) => setTimeout(k, 300)); } } })();
 })();`;
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.mp3': 'audio/mpeg', '.glb': 'model/gltf-binary', '.woff2': 'font/woff2', '.woff': 'font/woff', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
 const queue = [], answers = new Map(); let waiting = null, n = 0;
