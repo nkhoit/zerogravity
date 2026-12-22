@@ -139,7 +139,7 @@ const ROAD_FINAL = /* glsl */ `
 
 export function roadMaterial() {
   return patch(new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0 }), {
-    key: 'road',
+    key: 'road', blurMask: 0.75,
     vPars: 'attribute vec4 aTrk; attribute vec2 aCrv; attribute vec3 aTan; varying vec4 vTrk; varying vec2 vCrv; varying vec3 vTan;',
     vMain: 'vTrk = aTrk; vCrv = aCrv; vTan = aTan;',
     fPars: ROAD_PARS, color: ROAD_COLOR, surface: 'roughnessFactor = clamp(gRough, 0.08, 1.0);',

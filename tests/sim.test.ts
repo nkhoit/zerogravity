@@ -107,7 +107,7 @@ test('boost is a big, temporary step up that costs energy', () => {
   for (const hull of Object.keys(SPECS) as Hull[]) {
     const s = new Ship(0, SPECS[hull]);
     const inp = { ...neutralInput(), throttle: 1 };
-    s.dist = track.section('approach')[0] - 700;
+    s.dist = track.section('approach')[0] + 20;
     s.settle = 3; s.assist = 1;
     const go = (sec: number) => { for (let i = 0; i < sec / TICK; i++) s.step(inp, bare, TICK, []); };
     s.u = SPECS[hull].topSpeed * 0.98; go(0.5);

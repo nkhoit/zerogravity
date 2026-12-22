@@ -56,7 +56,7 @@ export interface Hooks {
   env?: string;
   /** Just before output; outgoingLight is final. */
   final?: string;
-  /** Ships write 0 so the camera motion blur can skip them. */
+  /** Written to alpha for the post chain: 0 for ships (no camera blur), 0.75 for road (reflections), 1 otherwise. */
   blurMask?: number;
 }
 
@@ -79,7 +79,7 @@ export function patch<T extends THREE.Material>(mat: T, h: Hooks): T {
       .replace('#include <common>', `#include <common>\nvarying vec3 vWp;\n${GLSL_COMMON}\n${h.fPars ?? ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${h.color ?? ''}`)
       .replace('#include <opaque_fragment>', `${h.final ?? ''}\noutgoingLight = zgHaze(outgoingLight, vWp);\n#include <opaque_fragment>
-        ${h.blurMask !== undefined ? `gl_FragColor.a = ${h.blurMask.toFixed(1)};` : ''}`);
+        ${h.blurMask !== undefined ? `gl_FragColor.a = ${h.blurMask.toFixed(2)};` : ''}`);
     if (h.surface) f = f.replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${h.surface}`);
     if (h.normal) f = f.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${h.normal}`);
     if (h.emissive) f = f.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${h.emissive}`);
