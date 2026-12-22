@@ -96,7 +96,9 @@ export class Input {
     s.brake = on('brake') ? 1 : 0;
     s.airLeft = on('airL') ? 1 : 0;
     s.airRight = on('airR') ? 1 : 0;
-    s.boost = on('boost');
+    // One boost per press: a thumb likes to rest on this button, and holding it would burn the whole shield.
+    // The press stays valid for a moment, so tapping just before the last boost runs out still counts.
+    s.boost = tapped.has('boost') || performance.now() - this.touch.boostAt < 300;
     if (this.autoThrottle) { s.throttle = 1 - s.brake; return; }
     // Before GO the boost button stands in for the accelerator. A tap holds long enough to reach GO from the last beep,
     // and every tap lets go for one frame first, so a second try after an early one still counts.

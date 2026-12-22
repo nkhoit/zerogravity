@@ -1,7 +1,7 @@
 /**
  * Phone checks in Chrome's device emulation, with real multi-touch events.
  *   node tools/touch.mjs shots <outDir> [--dev=iphone17pro,se,ipad,portrait,android] [--engine=webkit]   menus and gameplay at phone sizes
- *   node tools/touch.mjs race [outDir] [--dev=iphone17pro] [--diff=standard] [--hull=lance]              a full race driven by two thumbs
+ *   node tools/touch.mjs race [outDir] [--dev=iphone17pro] [--diff=standard] [--hull=lance] [--shots]    a full race driven by two thumbs
  * --url= points at another server. WebKit here is Playwright's build for this PC, not iOS Safari: no sound, no safe areas, no real touches.
  */
 import { chromium, webkit } from 'playwright-core';
@@ -96,7 +96,7 @@ if (mode === 'shots') {
   await page.locator('[data-a=garage]').tap(); await page.waitForTimeout(500); const s1 = await state(page);
   await page.locator('[data-a=race]').tap(); await page.waitForTimeout(700); const s2 = await state(page);
   const f = new Fingers(cdp);
-  await f.set('b', [d.w / 2, d.h / 2]); await f.set('b', null); await page.waitForTimeout(200);
+  await f.set('b', await spot(page, '.pad .halt')); await f.set('b', null); await page.waitForTimeout(200);
   console.log('taps', s1, s2, await state(page), 'sound', await page.evaluate(() => window.__zg.game.audio.status));
   const at = Object.fromEntries(await Promise.all(['boost', 'brake', 'airL', 'airR'].map(async (p) => [p, await spot(page, `.pad .${p}`)])));
   await page.evaluate(() => {
@@ -138,7 +138,7 @@ if (mode === 'shots') {
         await f.set('r', air < 0 ? at.airL : air > 0 ? at.airR : obs.energy > 40 && worst < 0.0022 && !obs.boosting ? at.boost : null);
       }
     }
-    if (opt.shots && tick % 50 === 0) await page.screenshot({ path: path.join(out, `r${String(shot++).padStart(2, '0')}.png`) });
+    if ('shots' in opt && tick % 50 === 0) await page.screenshot({ path: path.join(out, `r${String(shot++).padStart(2, '0')}.png`) });
     tick++;
     await new Promise((r) => setTimeout(r, Math.max(0, 40 - (Date.now() - now))));
   }
@@ -150,9 +150,9 @@ if (mode === 'shots') {
   await f.set('p', await spot(page, '.pad .halt')); await f.set('p', null); await page.waitForTimeout(300); const paused = await page.evaluate(() => window.__zg.game.paused);
   await page.locator('[data-s=raceTrack]').selectOption('rock'); await page.waitForTimeout(1500);
   console.log('pause button ->', paused, ' music ->', await page.evaluate(() => window.__zg.game.audio.voice?.name));
-  await page.locator('[data-a=resume]').tap(); await page.waitForTimeout(300); console.log('resume ->', await page.evaluate(() => !window.__zg.game.paused));
+  await page.locator('[data-a=resume]').tap(); await page.waitForTimeout(2200); console.log('resume ->', await page.evaluate(() => !window.__zg.game.paused && window.__zg.game.hold <= 0));
   await f.set('p', await spot(page, '.pad .halt')); await f.set('p', null); await page.waitForTimeout(300);
-  await page.locator('.sheet [data-a=title]').tap(); await page.waitForTimeout(400); console.log('quit ->', await state(page));
+  const quit = page.locator('.sheet [data-a=title]'); await quit.tap(); await page.waitForTimeout(300); const asked = await state(page); await quit.tap(); await page.waitForTimeout(400); console.log('quit asks first ->', asked === 'race', ' then ->', await state(page));
   await browser.close();
 }
 console.log(errors.length ? [...new Set(errors)].join('\n') : 'no console errors');

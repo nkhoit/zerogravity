@@ -114,7 +114,7 @@ export class GameAudio {
   /** Lets a track chosen in the pause menu be heard properly before going back to the race. */
   private auditioning = false;
   private sinceControl = 1;
-  /** Context and wall time at the last gesture, to notice a clock that has stopped. */
+  /** Context time at the last gesture and when it was last seen moving, to notice a clock that has stopped. */
   private heard = { audio: -1, wall: 0 };
 
   constructor() {
@@ -148,9 +148,10 @@ export class GameAudio {
       const { ctx } = this.mix;
       if (ctx.state === 'running') {
         // After a call or an app switch Safari can report a running context whose clock stands still.
-        const wall = performance.now(), { audio, wall: then } = this.heard;
-        this.heard = { audio: ctx.currentTime, wall };
-        if (ctx.currentTime !== audio || wall - then < 500) return;
+        const wall = performance.now();
+        if (ctx.currentTime !== this.heard.audio) { this.heard = { audio: ctx.currentTime, wall }; return; }
+        if (wall - this.heard.wall < 500) return;
+        this.heard.wall = wall;
         await ctx.suspend();
       }
       // Without a user gesture resume() stays pending forever, and callers should not hang on it.

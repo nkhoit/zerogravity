@@ -120,11 +120,11 @@ test('boost is a big, temporary step up that costs energy', () => {
   }
 });
 
-test('a person with on/off keys and human reactions can stay on the road', () => {
+for (const thumbs of [false, true]) test(`a person with human reactions can stay on the road with ${thumbs ? 'two thumbs on a phone' : 'on/off keys'}`, () => {
   let hits = 0, wrecks = 0;
   for (const seed of [1, 2, 3]) {
     const w = new World(track, { seed, autopilot: bot });
-    (w as unknown as { autopilot: unknown }).autopilot = new Human(0.18, 0.7, makeRng(seed * 77));
+    (w as unknown as { autopilot: unknown }).autopilot = new Human(0.18, 0.7, makeRng(seed * 77), false, thumbs);
     w.start();
     while (!w.player.finished && w.time < 200) {
       w.tick();

@@ -18,6 +18,9 @@ const ICON: Record<Pad, string> = {
   airL: '<svg viewBox="0 0 24 24"><path d="M19 21v-5a6 6 0 0 0-6-6H5M10 5l-5 5 5 5"/></svg>',
   airR: '<svg viewBox="0 0 24 24"><path d="M5 21v-5a6 6 0 0 1 6-6h8M14 5l5 5-5 5"/></svg>',
 };
+export type BoostState = 'ready' | 'charging' | 'low' | 'launch';
+const BOOST_LABEL: Record<BoostState, string> = { ready: 'Boost', charging: 'Charging', low: 'Low energy', launch: 'Now!' };
+const TIP: Partial<Record<Pad, string>> = { boost: 'Boost: speed, paid for with shield', airL: 'Air brakes: hold in tight corners' };
 const LABEL: Record<Pad, string> = { boost: 'Boost', brake: 'Brake', airL: 'Air brake', airR: 'Air brake' };
 
 /**
@@ -42,14 +45,16 @@ export class TouchPad {
   private readonly spots = {} as Record<Pad, { x: number; y: number; r: number }>;
   private finger: number | null = null;
   private origin = 0;
+  private originY = 0;
   private thumb = 0;
   private live = false;
+  private boost: BoostState = 'ready';
 
   constructor() {
     this.root.className = 'pad hide';
-    this.root.innerHTML = `<div class="stick"><svg viewBox="0 0 160 48"><path d="M26 10L10 24l16 14M134 10l16 14-16 14"/></svg><i></i><span>Steer</span></div>
-      ${PADS.map((p) => `<div class="hold ${p}">${ICON[p]}<span>${LABEL[p]}</span></div>`).join('')}
-      <button class="halt" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button>`;
+    this.root.innerHTML = `<div class="stick"><svg viewBox="0 0 160 48"><path d="M26 10L10 24l16 14M134 10l16 14-16 14"/></svg><i></i><span>Steer</span><em>Slide your thumb. The ship accelerates by itself.</em></div>
+      ${PADS.map((p) => `<div class="hold ${p}">${ICON[p]}<span>${LABEL[p]}</span>${TIP[p] ? `<em>${TIP[p]}</em>` : ''}</div>`).join('')}
+      <button class="halt" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg><span>Skip</span></button>`;
     this.stick = this.root.querySelector('.stick')!;
     this.knob = this.stick.querySelector('i')!;
     for (const p of PADS) this.pads[p] = this.root.querySelector(`.${p}`)!;
@@ -62,6 +67,7 @@ export class TouchPad {
         // Keeps Safari from zooming, selecting, scrolling or swiping back to the previous page.
         if (e.cancelable) e.preventDefault();
         if (type === 'touchstart' && halt.contains(e.target as Node)) { this.release(); this.onPause(); return; }
+        if (type === 'touchstart' && e.touches.length === 1) this.measure();
         this.read(e.touches);
       }, { passive: false });
     }
@@ -72,6 +78,21 @@ export class TouchPad {
     this.live = on;
     this.root.classList.toggle('hide', !on);
     if (on) this.measure(); else this.release();
+  }
+
+  /** `skip` turns the pause button into a skip button; `teach` explains each control where it sits. */
+  intro(skip: boolean, teach: boolean) {
+    this.root.classList.toggle('skip', skip);
+    this.root.classList.toggle('teach', teach);
+  }
+
+  setBoost(s: BoostState) {
+    if (s === this.boost) return;
+    this.boost = s;
+    const b = this.pads.boost;
+    b.classList.toggle('spent', s === 'charging' || s === 'low');
+    b.classList.toggle('now', s === 'launch');
+    b.querySelector('span')!.textContent = BOOST_LABEL[s];
   }
 
   /** Lets go of everything, for pauses and when the controls disappear. */
@@ -103,12 +124,13 @@ export class TouchPad {
         lead = t;
         this.finger = t.identifier;
         this.origin = t.clientX;
+        this.originY = t.clientY;
         this.place(t.clientX, t.clientY);
       }
     }
     if (lead) {
       const dx = lead.clientX - this.origin;
-      if (Math.abs(dx) > THROW) this.origin = lead.clientX - Math.sign(dx) * THROW;
+      if (Math.abs(dx) > THROW) { this.origin = lead.clientX - Math.sign(dx) * THROW; this.place(this.origin, this.originY); }
       this.steer = steerFor(lead.clientX - this.origin);
     } else this.steer = 0;
     this.thumb = lead ? lead.clientX - this.origin : 0;

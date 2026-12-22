@@ -45,6 +45,14 @@ async function boot() {
   const forced = params.get('quality') as QualityName | null;
   const quality = forced ?? (settings.quality === 'auto' ? guessQuality(gpu) : settings.quality);
   await Promise.all(['italic 800 40px "Barlow Condensed"', '500 40px "Barlow Condensed"', '700 40px "Barlow Condensed"', 'italic 900 40px "Barlow Condensed"'].map((f) => document.fonts.load(f)));
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    game?.pause();
+    // Phones take the context away when memory runs short, and may never hand it back.
+    setTimeout(() => ui.lost(), 1500);
+  });
+  // Baked sky and lighting die with the context, and a clean start is quicker than rebuilding them.
+  canvas.addEventListener('webglcontextrestored', () => location.reload());
   const stage = await Stage.create(canvas, quality, track, (f, l) => ui.progress(f, l));
   ui.progress(0.9, 'Warming the engines');
   game = new Game(stage, track, settings, audio, ui);
@@ -52,14 +60,6 @@ async function boot() {
   const done = await stage.warm();
   game.frame(1 / 60);
   done();
-  canvas.addEventListener('webglcontextlost', (e) => {
-    e.preventDefault();
-    game.pause();
-    // Phones take the context away when memory runs short, and may never hand it back.
-    setTimeout(() => ui.lost(), 1500);
-  });
-  // Baked sky and lighting die with the context, and a clean start is quicker than rebuilding them.
-  canvas.addEventListener('webglcontextrestored', () => location.reload());
   ui.progress(1, 'Ready');
   ui.loaded();
   // Test hook: lets the capture tool drive frames deterministically.

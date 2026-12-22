@@ -7,7 +7,7 @@ import { LIVERIES } from '../render/shipView.ts';
 import { RACE_TRACKS } from '../audio/audio.ts';
 import { IOS, MOBILE } from '../device.ts';
 import type { InputMode } from '../input.ts';
-import type { TouchPad } from '../touch.ts';
+import type { BoostState, TouchPad } from '../touch.ts';
 
 export const fmt = (t: number) => {
   if (!Number.isFinite(t)) return '-:--.---';
@@ -70,6 +70,7 @@ export class Ui {
   private trackTimer = 0;
   private pad: TouchPad | null = null;
   private padOn = false;
+  private touch = false;
   private mapT: (x: number, z: number) => [number, number] = () => [0, 0];
   readonly on: MenuHandlers;
 
@@ -103,18 +104,24 @@ export class Ui {
   controls(pad: TouchPad) { this.pad = pad; this.root.insertBefore(pad.root, this.call); }
   /** Chooses between key and touch hints, and where the HUD leaves room for thumbs. */
   setMode(m: InputMode) {
-    document.body.classList.toggle('touch', m === 'touch');
-    this.pad?.show(this.padOn && m === 'touch');
+    this.touch = m === 'touch';
+    document.body.classList.toggle('touch', this.touch);
+    this.pad?.show(this.padOn && this.touch);
   }
   showControls(on: boolean) {
     if (on === this.padOn) return;
     this.padOn = on;
-    this.pad?.show(on && document.body.classList.contains('touch'));
+    this.pad?.show(on && this.touch);
   }
-  /** Shown over the grid shots before a race; touch players have no key legend to read. */
-  brief() {
-    this.call.replaceChildren(h(`<div class="brief t"><p><b>Your ship accelerates by itself.</b> Slide your left thumb to steer. Air brakes pull you through tight corners.</p><p>Tap <b>Boost</b> on the last beep before GO for a flying start.</p><small>Tap to skip</small></div>`));
+  /** Before a race the buttons explain themselves, until the player has a lap to their name. */
+  brief(teach: boolean) {
+    this.pad?.intro(true, teach);
+    if (teach) this.call.replaceChildren(h('<div class="brief by-touch">Tap <b>Boost</b> when the countdown shows <b>1</b> for a flying start.</div>'));
   }
+  briefed() { this.pad?.intro(false, false); if (this.call.querySelector('.brief')) this.call.replaceChildren(); }
+  boostState(s: BoostState) { this.pad?.setBoost(s); }
+  /** Counts back in after a pause; 0 clears it. */
+  resuming(n: number) { this.call.replaceChildren(...(n ? [h(`<div class="big">${n}</div>`)] : [])); }
 
   progress(f: number, label: string) {
     this.load.querySelector('i')!.style.setProperty('--p', `${Math.round(f * 100)}%`);
@@ -217,8 +224,8 @@ export class Ui {
       <div class="ships">${(Object.keys(HULLS) as Hull[]).map((k) => `<button data-h="${k}">${HULLS[k].name}</button>`).join('')}</div><p></p>
       <div class="stats">${STATS.map((n) => `<span>${n}</span><i></i>`).join('')}</div>
       <div class="lbl">Rivals</div><div class="seg">${(['novice', 'standard', 'expert'] as Difficulty[]).map((d) => `<button data-d="${d}">${cap(d)}</button>`).join('')}</div>
-      <div class="note k"><kbd>←</kbd><kbd>→</kbd> machine &nbsp; <kbd>↑</kbd><kbd>↓</kbd> rivals &nbsp; <kbd>Enter</kbd> start</div>
-      <div class="note tips k"><kbd>W</kbd> accelerate <kbd>A</kbd><kbd>D</kbd> steer <kbd>Space</kbd> boost <kbd>Q</kbd><kbd>E</kbd> air brakes for tight corners. Press <kbd>W</kbd> on the last beep before GO for a launch boost. Boosting spends energy and green strips give it back.</div>
+      <div class="note by-keys"><kbd>←</kbd><kbd>→</kbd> machine &nbsp; <kbd>↑</kbd><kbd>↓</kbd> rivals &nbsp; <kbd>Enter</kbd> start</div>
+      <div class="note tips by-keys"><kbd>W</kbd> accelerate <kbd>A</kbd><kbd>D</kbd> steer <kbd>Space</kbd> boost <kbd>Q</kbd><kbd>E</kbd> air brakes for tight corners. Press <kbd>W</kbd> on the last beep before GO for a launch boost. Boosting spends energy and green strips give it back.</div>
       <div class="go"><button class="btn" data-a="race">Start race</button><button class="btn quiet" data-a="title">Back</button></div></div></div>`);
     const paint = () => {
       el.querySelectorAll<HTMLElement>('[data-h]').forEach((b) => b.classList.toggle('sel', b.dataset.h === s.hull));
@@ -250,20 +257,20 @@ export class Ui {
     const range = (k: keyof Settings, label: string, min: number, max: number, step: number) =>
       `<label class="row"><span>${label}</span><input type="range" data-s="${k}" min="${min}" max="${max}" step="${step}" value="${s[k]}"></label>`;
     const el = h(`<div class="screen"><div class="sheet"><h2>${paused ? 'Paused' : 'Settings'}</h2><div class="cols"><div><h3>Settings</h3>
-      <label class="row"><span>Graphics</span><select data-s="quality">${(MOBILE ? ['auto', 'low', 'medium', 'high'] : ['auto', 'low', 'medium', 'high', 'ultra']).map((q) => `<option value="${q}" ${q === s.quality ? 'selected' : ''}>${cap(q)}</option>`).join('')}</select></label>
+      ${MOBILE && paused ? '' : `<label class="row"><span>Graphics</span><select data-s="quality">${(MOBILE ? ['auto', 'low', 'medium', 'high'] : ['auto', 'low', 'medium', 'high', 'ultra']).map((q) => `<option value="${q}" ${q === s.quality ? 'selected' : ''}>${cap(q)}</option>`).join('')}</select></label>`}
       <label class="row"><span>Adaptive resolution</span><input type="checkbox" data-s="adaptive" ${s.adaptive ? 'checked' : ''}></label>
       ${range('assist', 'Steering assist', 0, 1, 0.1)}${range('blur', 'Motion blur', 0, 1.5, 0.1)}${range('shake', 'Camera shake', 0, 1.5, 0.1)}${range('fov', 'Field of view', -10, 14, 1)}
       <label class="row"><span>Race music</span><select data-s="raceTrack">${Object.entries(RACE_TRACKS).map(([k, v]) => `<option value="${k}" ${k === s.raceTrack ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
       ${range('master', 'Volume', 0, 1, 0.05)}${range('music', 'Music', 0, 1, 0.05)}${range('sfx', 'Effects', 0, 1, 0.05)}
       ${MOBILE ? `<label class="row"><span>Show frame rate</span><input type="checkbox" data-s="stats" ${s.stats ? 'checked' : ''}></label>` : ''}
-      <div class="note">Rendering on ${gpu}. <span class="k">Press Enter to apply a graphics change. It reloads</span><span class="t">Changing graphics reloads</span> the page${paused ? ' and ends this race. Steering assist applies from the next race' : ''}.</div></div>
-      <div><h3>Controls</h3><div class="t"><p>Slide your left thumb anywhere on the left half to steer. The ship accelerates by itself.</p><p><b>Boost</b> spends energy. Tap it on the last beep before GO for a flying start.</p><p><b>Air brakes</b> swing you through tight corners. <b>Brake</b> slows you down.</p><p>Green strips recharge energy. Orange pads are free speed.</p>
-        <div class="side"><button data-a="view">Camera: ${this.on.view()}</button></div><p class="note">A keyboard or gamepad works too. The buttons on screen step aside when you use one.</p></div><div class="keys k">
+      <div class="note">Rendering on ${gpu}. ${MOBILE ? (paused ? 'Graphics can be changed from the title screen. Steering assist applies from the next race' : 'Changing graphics reloads the page') : `Press Enter to apply a graphics change. It reloads the page${paused ? ' and ends this race. Steering assist applies from the next race' : ''}`}.</div></div>
+      <div><h3>Controls</h3><div class="by-touch"><p>Slide your left thumb anywhere on the left half to steer. The ship accelerates by itself.</p><p><b>Boost</b> spends energy, which is also your shield. Tap it when the countdown shows 1 for a flying start.</p><p><b>Air brakes</b> swing you through tight corners. <b>Brake</b> slows you down.</p><p>Green strips recharge energy. Orange pads are free speed.</p>
+        <div class="side"><button data-a="view">Camera: ${this.on.view()}</button></div><p class="note">A keyboard or gamepad works too. The buttons on screen step aside when you use one.</p></div><div class="keys by-keys">
         <span><kbd>W</kbd> <kbd>↑</kbd></span><span>Accelerate</span><span><kbd>A</kbd> <kbd>D</kbd> <kbd>←</kbd> <kbd>→</kbd></span><span>Steer</span>
         <span><kbd>Q</kbd> <kbd>E</kbd></span><span>Air brakes for tight turns (or <kbd>Z</kbd> <kbd>X</kbd>)</span>
         <span><kbd>Space</kbd> <kbd>Shift</kbd></span><span>Boost, costs energy</span><span><kbd>S</kbd> <kbd>↓</kbd></span><span>Brake</span>
         <span><kbd>C</kbd></span><span>Change view</span><span><kbd>Esc</kbd> <kbd>P</kbd></span><span>Pause</span><span><kbd>N</kbd></span><span>Change race music</span><span><kbd>M</kbd></span><span>Mute</span></div>
-        <div class="note k">Gamepad: stick steers, RT accelerates, LT brakes, LB and RB are air brakes, X boosts. Press accelerate just before GO for a launch boost. Green strips recharge energy.</div></div></div>
+        <div class="note by-keys">Gamepad: stick steers, RT accelerates, LT brakes, LB and RB are air brakes, X boosts. Press accelerate just before GO for a launch boost. Green strips recharge energy.</div></div></div>
       <div class="acts">${paused ? '<button class="btn" data-a="resume">Resume</button><button class="btn quiet" data-a="restart">Restart race</button><button class="btn quiet" data-a="title">Quit to title</button>' : '<button class="btn" data-a="close">Done</button>'}</div></div></div>`);
     const was = s.quality;
     el.querySelectorAll<HTMLInputElement>('[data-s]').forEach((i) => i.addEventListener(i.type === 'range' ? 'input' : 'change', () => {
@@ -271,8 +278,19 @@ export class Ui {
       (s as unknown as Record<string, unknown>)[k] = i.type === 'range' ? +i.value : i.type === 'checkbox' ? i.checked : i.value;
       if (k !== 'quality' || i.value !== was) this.on.changed(s, k);
     }));
-    const act = (a: string, fn: () => void) => el.querySelector(`[data-a=${a}]`)?.addEventListener('click', () => { this.closeOverlay(true); this.on.tick('select'); fn(); });
-    act('resume', () => this.on.resume()); act('restart', () => this.on.restart()); act('title', () => this.on.title()); act('close', onClose);
+    // `sure` asks for a second tap: on a small screen these sit a thumb's width from Resume.
+    const act = (a: string, fn: () => void, sure = '') => {
+      const b = el.querySelector<HTMLElement>(`[data-a=${a}]`), label = b?.textContent ?? '';
+      b?.addEventListener('click', () => {
+        if (sure && this.touch && b.textContent !== sure) {
+          this.on.tick('move'); b.textContent = sure; b.classList.add('sure');
+          setTimeout(() => { b.textContent = label; b.classList.remove('sure'); }, 3000);
+          return;
+        }
+        this.closeOverlay(true); this.on.tick('select'); fn();
+      });
+    };
+    act('resume', () => this.on.resume()); act('restart', () => this.on.restart(), 'Tap again to restart'); act('title', () => this.on.title(), 'Tap again to quit'); act('close', onClose);
     const view = el.querySelector<HTMLElement>('[data-a=view]')!;
     view.addEventListener('click', () => { this.on.tick('move'); this.on.nextView(); view.textContent = `Camera: ${this.on.view()}`; });
     this.overlay = el;
@@ -306,7 +324,7 @@ export class Ui {
       if (b.dataset.a === 'restart') this.on.restart(); else if (b.dataset.a === 'garage') this.on.garage(); else this.on.title();
     }));
     // A thumb still hammering boost must not press what appears under it.
-    if (document.body.classList.contains('touch')) { el.style.pointerEvents = 'none'; setTimeout(() => (el.style.pointerEvents = ''), 700); }
+    if (this.touch) { el.style.pointerEvents = 'none'; setTimeout(() => (el.style.pointerEvents = ''), 700); }
     this.show(el, '.acts .btn');
     this.resultRows(world);
   }
@@ -413,7 +431,7 @@ export class Ui {
     this.el.chaser.style.opacity = chase ? '1' : '0';
     if (chase) {
       this.set('chaserName', world.entrants[b.index].name);
-      this.el.chaser.style.transform = `translateX(calc(-50% + ${(Math.max(-14, Math.min(14, b.d - p.d)) * 1.9).toFixed(2)}vw))`;
+      this.el.chaser.style.transform = `translateX(calc(-50% + ${(Math.max(-14, Math.min(14, b.d - p.d)) * (this.touch ? 1.2 : 1.9)).toFixed(2)}vw))`;
     }
     this.el.draft.classList.toggle('on', p.draft > 0.3);
     this.el.charge.classList.toggle('on', p.recharging);

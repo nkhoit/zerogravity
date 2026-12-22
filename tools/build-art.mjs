@@ -24,12 +24,12 @@ for (const name of only.length ? only.filter((n) => n !== 'phone') : ['ships', '
   if (r.status !== 0) { console.error(`${name} failed`); process.exit(r.status ?? 1); }
 }
 
-// Phones get half the triangles in a quarter of the bytes. Positions and texture coordinates stay floating point (-vpf -vtf)
+// Phones get half the triangles in a sixth of the bytes, or the low kit when their GPU is weak. Positions and texture coordinates stay floating point (-vpf -vtf)
 // because the game reads geometry without node transforms, and -kv keeps coordinates that no texture in the file uses.
-for (const name of ['ships', 'world']) {
+for (const [name, keep] of [['ships', '0.5'], ['world', '0.5'], ['world_low', '1']]) {
   const out = join('public', 'models', `${name}_phone.glb`);
   const r = spawnSync(process.execPath, [join('node_modules', 'gltfpack', 'cli.js'), '-i', join('public', 'models', `${name}.glb`), '-o', out,
-    '-cc', '-kn', '-km', '-ke', '-kv', '-vpf', '-vtf', '-vn', '10', '-si', '0.5'], { stdio: 'inherit' });
+    '-cc', '-kn', '-km', '-ke', '-kv', '-vpf', '-vtf', '-vn', '10', '-si', keep], { stdio: 'inherit' });
   if (r.status !== 0) { console.error(`${name}_phone failed`); process.exit(r.status ?? 1); }
   console.log(`${out} ${(statSync(out).size / 1e6).toFixed(2)} MB`);
 }

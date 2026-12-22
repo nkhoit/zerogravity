@@ -10,7 +10,7 @@ export interface Quality {
 export const QUALITY: Record<QualityName, Quality> = {
   low: { lowKit: true, smallCanvas: true, scale: 0.7, msaa: 0, shadow: 1024, sky: 512, skySteps: 36, blurTaps: 0, rays: false, reflect: false, ssr: false, density: 0.45 },
   // Dense little screens need every pixel but hide missing detail; multisampling is cheap on tiled phone GPUs.
-  phone: { lowKit: true, smallCanvas: false, scale: 1, msaa: 4, shadow: 2048, sky: 512, skySteps: 48, blurTaps: 10, rays: true, reflect: false, ssr: false, density: 0.75 },
+  phone: { lowKit: false, smallCanvas: false, scale: 1, msaa: 4, shadow: 2048, sky: 512, skySteps: 48, blurTaps: 10, rays: true, reflect: false, ssr: false, density: 0.75 },
   medium: { lowKit: true, smallCanvas: false, scale: 0.85, msaa: 2, shadow: 2048, sky: 512, skySteps: 48, blurTaps: 6, rays: true, reflect: false, ssr: false, density: 0.75 },
   high: { lowKit: false, smallCanvas: false, scale: 1, msaa: 4, shadow: 4096, sky: 1024, skySteps: 72, blurTaps: 22, rays: true, reflect: true, ssr: true, density: 1 },
   ultra: { lowKit: false, smallCanvas: false, scale: 1.25, msaa: 4, shadow: 4096, sky: 1024, skySteps: 96, blurTaps: 30, rays: true, reflect: true, ssr: true, density: 1.25 },

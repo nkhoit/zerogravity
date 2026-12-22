@@ -89,15 +89,15 @@ export class Stage {
     const st = new Stage(canvas, quality, track);
     const loader = new GLTFLoader();
     if (MOBILE) loader.setMeshoptDecoder((await import('three/addons/libs/meshopt_decoder.module.js')).MeshoptDecoder);
-    const files = [MOBILE ? 'ships_phone' : 'ships', MOBILE ? 'world_phone' : st.quality.lowKit ? 'world_low' : 'world'];
+    const phone = MOBILE ? '_phone' : '', files = [`ships${phone}`, `world${st.quality.lowKit ? '_low' : ''}${phone}`];
     const got = files.map(() => 0), size = files.map(() => 0), mb = (n: number[]) => (n[0] + n[1]) / 1e6;
     const report = () => {
-      // Sizes arrive with the first bytes of each file.
+      // Sizes arrive with the first bytes of each file, unless a proxy leaves them out.
       const known = size[0] > 0 && size[1] > 0;
-      progress(0.05 + (known ? 0.35 * Math.min(1, mb(got) / mb(size)) : 0), known ? `Loading machines and city, ${mb(got).toFixed(1)} of ${mb(size).toFixed(1)} MB` : 'Loading machines and city');
+      progress(0.05 + (known ? 0.35 * Math.min(1, mb(got) / mb(size)) : 0), !MOBILE || mb(got) === 0 ? 'Loading machines' : `Loading machines, ${mb(got).toFixed(1)}${known ? ` of ${Math.max(mb(size), mb(got)).toFixed(1)}` : ''} MB`);
     };
     report();
-    const [ships, world] = await Promise.all(files.map((f, i) => loader.loadAsync(`./models/${f}.glb`, (e) => { got[i] = e.loaded; size[i] = Math.max(e.total, e.loaded); report(); })));
+    const [ships, world] = await Promise.all(files.map((f, i) => loader.loadAsync(`./models/${f}.glb`, (e) => { got[i] = e.loaded; size[i] = e.total; report(); })));
     st.ships = ships;
     LIVERIES.forEach((l, i) => st.liveries.push(liveryTexture(l, i === 0 ? 'Zerogravity' : RIVALS[i - 1].team, MOBILE ? 0.5 : 1)));
     await st.sky.bake(st.renderer, (f) => progress(0.4 + f * 0.25, 'Painting the sky'));
