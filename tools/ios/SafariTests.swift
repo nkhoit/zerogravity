@@ -67,13 +67,17 @@ enum Wire {
     }
     let state = "JSON.stringify((() => { const g = __zg.game, a = g.audio; return { state: g.state, paused: g.paused, time: +g.world.time.toFixed(2), kmh: Math.round(g.world.player.speed * 6.1), sound: a.status, clock: +(a.mix?.ctx.currentTime ?? 0).toFixed(2), music: a.voice?.name, mode: g.input.mode, size: [innerWidth, innerHeight], scale: visualViewport.scale, scroll: [scrollX, scrollY] }; })())"
 
-    func testPlay() throws {
+    func openGame() {
         continueAfterFailure = true
         safari.launch(); wait(2)
         XCUIDevice.shared.orientation = .portrait
         // A blank page comes first and moves on by itself, so there is something to swipe back to.
         send("/__open", Data())
         check("page boots", until("!!window.__zg", 150))
+    }
+
+    func testPlay() throws {
+        openGame()
         shot("01-portrait")
         check("portrait shows the rotate prompt", js("getComputedStyle(document.querySelector('.rotate')).display") == "grid")
 
@@ -150,12 +154,14 @@ enum Wire {
         tap("[data-a=restart]"); check("race again", until("__zg.game.state !== 'results'", 10))
         log("end " + js(state) + " glError " + js("String(__zg.stage.renderer.getContext().getError())"))
         check("the page never reloaded", js("String(window.__loads)") == "1", js("String(window.__loads)"))
-        homeScreen()
     }
 
     /// Full screen on an iPhone means the home screen, where there are no browser bars. Reported, not asserted: the share sheet changes a lot.
-    func homeScreen() {
-        XCUIDevice.shared.orientation = .landscapeLeft; wait(2)
+    func testHomeScreen() throws {
+        openGame()
+        XCUIDevice.shared.orientation = .landscapeLeft; wait(3)
+        guard calibrate() else { check("the page feels a tap", false); return }
+        origin = .zero
         let any = { (label: String) in self.safari.descendants(matching: .any).matching(NSPredicate(format: "label == %@ AND isEnabled == true", label)).firstMatch }
         safari.buttons.matching(NSPredicate(format: "identifier == 'ShareButton' OR label == 'Share'")).firstMatch.tap(); wait(2); shot("20-share")
         let sheet = safari.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)), up = safari.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
@@ -165,18 +171,18 @@ enum Wire {
         }
         shot("21-share-scrolled")
         guard any("Add to Home Screen").isHittable else { log("home screen: no such entry in the share sheet"); return }
-        any("Add to Home Screen").tap(); wait(2); shot("22-add")
-        guard any("Add").waitForExistence(timeout: 5) else { log("home screen: no Add button"); return }
-        any("Add").tap(); wait(2)
+        any("Add to Home Screen").tap(); wait(7); shot("22-add")
+        // Another process draws this form, and asking for its elements ends the test, so the Add button is hit by position.
+        at(804, 46).tap(); wait(3); shot("23-added")
         XCUIDevice.shared.orientation = .portrait
         XCUIDevice.shared.press(.home); wait(2)
         let icon = XCUIApplication(bundleIdentifier: "com.apple.springboard").icons["Zerogravity"].firstMatch
-        guard icon.waitForExistence(timeout: 5) else { shot("23-no-icon"); log("home screen: no icon"); return }
+        guard icon.waitForExistence(timeout: 5) else { shot("24-no-icon"); log("home screen: no icon"); return }
         icon.tap(); wait(1); XCUIDevice.shared.orientation = .landscapeLeft
         log("home screen game boots: \(until("!!window.__zg", 90))"); wait(2)
         let screen = XCUIApplication(bundleIdentifier: "com.apple.springboard").coordinate(withNormalizedOffset: .zero)
-        screen.withOffset(CGVector(dx: 520, dy: 200)).tap(); wait(1.5); shot("24-home-screen-title")
-        js("__zg.settings.best = 1; __zg.game.toRace(true); 0"); _ = until("__zg.game.world.time > 2", 40); shot("25-home-screen-race")
+        screen.withOffset(CGVector(dx: 520, dy: 200)).tap(); wait(1.5); shot("25-home-screen-title")
+        js("__zg.settings.best = 1; __zg.game.toRace(true); 0"); _ = until("__zg.game.world.time > 2", 40); shot("26-home-screen-race")
         log("home screen " + js(state) + " " + js("JSON.stringify((() => { const i = document.createElement('i'); i.style.cssText = 'position:fixed;padding:var(--st) var(--sr) var(--sb) var(--sl)'; document.body.append(i); const c = getComputedStyle(i); const o = { standalone: navigator.standalone, safe: [c.paddingTop, c.paddingRight, c.paddingBottom, c.paddingLeft], view: [document.getElementById('view').clientWidth, document.getElementById('view').clientHeight], screen: [screen.width, screen.height] }; i.remove(); return o; })())"))
     }
 }

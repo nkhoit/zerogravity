@@ -3,6 +3,11 @@ name: iOS Safari
 # Plays the game in Mobile Safari in the iOS Simulator. macOS minutes are expensive, so it only runs when asked.
 on:
   workflow_dispatch:
+    inputs:
+      test:
+        description: What to run
+        type: choice
+        options: [testPlay, testHomeScreen]
   push:
     branches: [dev/khoitran/mobile-ci]
 
@@ -17,6 +22,8 @@ jobs:
   safari:
     runs-on: macos-26
     timeout-minutes: 12
+    env:
+      TEST: ${{ inputs.test || 'testHomeScreen' }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -40,7 +47,7 @@ jobs:
           node tools/ios/server.mjs ios-out > server.log 2>&1 &
           xcrun simctl bootstatus "$UDID" -b > /dev/null
           CODE=0
-          xcodebuild test-without-building -quiet -project tools/ios/Zerogravity.xcodeproj -scheme Safari -destination "id=$UDID" -derivedDataPath dd || CODE=$?
+          xcodebuild test-without-building -project tools/ios/Zerogravity.xcodeproj -scheme Safari -destination "id=$UDID" -derivedDataPath dd "-only-testing:SafariTests/SafariTests/$TEST" > ios-out/xcodebuild.txt 2>&1 || CODE=$?
           cat ios-out/log.txt
           exit $CODE
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
