@@ -172,6 +172,13 @@ export class Ui {
       <ul class="menu"><li><button data-a="garage">Race</button></li><li><button data-a="settings">Settings and controls</button></li></ul>
       <div class="foot">${gpuNote}</div></div>`);
     el.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => b.addEventListener('click', () => { this.on.tick('select'); (b.dataset.a === 'garage' ? this.on.garage : this.on.settings)(); }));
+    const sha = import.meta.env.VITE_BUILD_SHA;
+    if (sha) {
+      const badge = document.createElement('small');
+      badge.className = 'build';
+      badge.textContent = `Build ${sha.slice(0, 7)}`;
+      el.append(badge);
+    }
     this.show(el, '.menu button');
   }
 
