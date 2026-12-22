@@ -101,8 +101,8 @@ export class ShipView {
           diffuseColor.rgb *= 1.0 + fd * (t * 0.5 - 0.25) * (0.6 + 0.8 * abs(q.x - 0.5)); }` }),
       Metal: std('metal', { color: 0x9b9ea4, roughness: 0.27, metalness: 1.0 }, {
         // Heat tint toward the exhaust end: straw, then blue.
-        color: `{ float h = smoothstep(0.30, 0.02, 1.0 - vLuv.y > 0.5 ? vLuv.y : 1.0); vec3 tint = mix(vec3(1.0), mix(vec3(0.95,0.72,0.42), vec3(0.42,0.48,0.80), smoothstep(0.35,1.0,h)), h * 0.75); diffuseColor.rgb *= tint; }`,
-        emissive: 'totalEmissiveRadiance += vec3(1.0,0.20,0.03) * uHeat * smoothstep(0.12, 0.03, vLuv.y) * 1.8;' }),
+        color: `{ float h = smoothstep(0.30, 0.02, 1.0 - vLuv.y > 0.5 ? vLuv.y : 1.0); vec3 tint = mix(vec3(0.80,0.79,0.77), mix(vec3(0.62,0.50,0.34), vec3(0.24,0.27,0.38), smoothstep(0.3,0.9,h)), smoothstep(0.0,0.4,h)); diffuseColor.rgb *= tint; }`,
+        emissive: 'totalEmissiveRadiance += vec3(1.0,0.17,0.02) * max(uHeat - 0.35, 0.0) * smoothstep(0.075, 0.045, vLuv.y) * 0.9;' }),
       Glass: std('glass', { color: 0x07090d, roughness: 0.04, metalness: 0.65 }),
       Glow: patch(new THREE.MeshBasicMaterial({ color: this.glow.clone().multiplyScalar(3.2) }), { key: 'ship-glow', blurMask: 0 }),
       Nozzle: patch(new THREE.MeshBasicMaterial({ color: this.glow.clone().lerp(new THREE.Color(1, 1, 1), 0.35) }), {

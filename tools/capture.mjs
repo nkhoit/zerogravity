@@ -27,18 +27,18 @@ await page.waitForTimeout(900);
 
 await page.evaluate(() => {
   const { game } = window.__zg;
+  window.pilotOf = game.world.autopilot.constructor;
   window.play = (sec, fps = 60) => { for (let i = 0, n = Math.round(sec * fps); i < n; i++) game.frame(1 / fps); };
   /** Race with a bot in the seat and fast-forward to a distance (metres since the start line). */
   window.raceTo = async (dist, hull) => {
     if (hull) window.__zg.settings.hull = hull;
     const s0 = window.__zg.track; void s0;
-    if (!window.pilotOf) window.pilotOf = game.world.autopilot.constructor;
     game.toRace(true); game.frame(1 / 60);
     const w = game.world;
     let r = 1; w.autopilot = new window.pilotOf({ skill: 0.93, aggression: 0.8, bias: 0 }, () => (r = (r * 16807) % 2147483647) / 2147483647);
     let guard = 0;
     while (w.player.dist < dist && guard++ < 240 * 200) { w.tick(); w.onTick(1 / 240); w.events.length = 0; }
-    game.stage.rig.b.shake = 0;
+    game.stage.rig.b.shake = 0; game.count = 0; document.querySelector('.call').replaceChildren();
     window.play(0.5);
   };
 });
@@ -77,3 +77,4 @@ console.log('info', await page.evaluate(() => { const i = window.__zg?.stage.ren
 console.log(errors.length ? [...new Set(errors)].slice(0, 12).join('\n---\n') : 'no console errors');
 await ctx.close();
 fs.rmSync(dir, { recursive: true, force: true });
+

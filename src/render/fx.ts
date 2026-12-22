@@ -46,7 +46,7 @@ export class Plumes {
         void main(){
           float f = abs(dot(normalize(vN), normalize(vV)));
           float n = texture(uNoise, vec3(vA*0.16, vZ*0.7 - uTime*5.0, uTime*0.7)).g;
-          float body = pow(f, 1.6) * pow(1.0 - vZ, 1.5) * smoothstep(0.0, 0.03, vZ);
+          float body = pow(f, 1.9) * pow(clamp(1.0 - vZ, 0.0, 1.0), 2.1) * smoothstep(0.0, 0.03, vZ);
           float dia = 1.0 + 0.85*vP.y*pow(0.5 + 0.5*cos(vZ*34.0 - 0.6), 3.0)*(1.0 - vZ);
           float hot = body * (0.55 + 0.9*n) * dia;
           vec3 c = mix(vT, vec3(1.0), clamp(hot*0.8 - 0.1, 0.0, 0.85)) * hot * vP.x;
@@ -81,17 +81,17 @@ export class Plumes {
         for (let layer = 0; layer < 2; layer++) {
           const inner = layer === 1;
           const r = z.r * (inner ? 0.5 : 0.92) * (1 + b * 0.12);
-          const len = (inner ? 0.55 : 1) * (0.7 + t * 1.9 + b * 4.6) * (0.7 + z.r * 0.9);
+          const len = (inner ? 0.55 : 1) * (0.7 + t * 1.7 + b * 3.4) * (0.7 + z.r * 0.9);
           this.l.makeScale(r, r, len).setPosition(z.x, z.y, z.z - 0.12);
           this.mesh.setMatrixAt(n, this.m.multiplyMatrices(v.world, this.l));
-          this.param.setXY(n, (inner ? 1.6 : 0.8) * (0.45 + t * 0.75 + b * 1.7), 0.35 + b);
+          this.param.setXY(n, (inner ? 1.9 : 0.42) * (0.45 + t * 0.6 + b * 1.35), 0.35 + b);
           this.tint.setXYZ(n, v.glow.r, v.glow.g, v.glow.b);
           n++;
         }
         const s = z.r * (1.7 + t * 0.6 + b * 2.4);
         this.l.makeScale(s, s, s).setPosition(z.x, z.y, z.z);
         this.flares.setMatrixAt(k, this.m.multiplyMatrices(v.world, this.l));
-        this.fParam.setXYZW(k, v.glow.r, v.glow.g, v.glow.b, 0.5 + t * 0.4 + b * 1.6);
+        this.fParam.setXYZW(k, v.glow.r, v.glow.g, v.glow.b, 0.35 + t * 0.3 + b * 1.1);
         k++;
       }
     }
@@ -146,8 +146,8 @@ export class Trails {
       vertexShader: /* glsl */ `attribute vec3 aDir; attribute vec3 aData; attribute vec3 aTint; varying vec3 vC; varying float vE;
         void main(){ vec4 p = viewMatrix*vec4(position,1.0); vec3 d = normalize(mat3(viewMatrix)*aDir + vec3(1e-5)); vec3 s = normalize(cross(d, normalize(-p.xyz)));
           float near = smoothstep(1.5, 7.0, -p.z);
-          p.xyz += s*aData.x*mix(0.045, 0.012, aData.y)*(1.0+aData.z*0.8); vE = aData.x; vC = aTint*aData.z*pow(1.0-aData.y,1.6)*near; gl_Position = projectionMatrix*p; }`,
-      fragmentShader: 'varying vec3 vC; varying float vE; void main(){ gl_FragColor = vec4(vC*(1.0-vE*vE)*1.5, 1.0); }',
+          p.xyz += s*aData.x*mix(0.032, 0.010, aData.y)*(1.0+aData.z*0.8); vE = aData.x; vC = aTint*aData.z*pow(1.0-aData.y,1.6)*near; gl_Position = projectionMatrix*p; }`,
+      fragmentShader: 'varying vec3 vC; varying float vE; void main(){ gl_FragColor = vec4(vC*max(1.0-vE*vE, 0.0)*0.85, 1.0); }',
     }));
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 29;
@@ -249,7 +249,7 @@ export class Sparks {
       vertexShader: /* glsl */ `attribute vec4 iPos; attribute vec3 iVel; varying vec2 vU; varying float vL;
         void main(){ vU = uv*2.0-1.0; vL = iPos.w; vec4 c = viewMatrix*vec4(iPos.xyz,1.0); vec3 v = mat3(viewMatrix)*iVel; float sp = length(v); vec3 d = v/max(sp,1e-3);
           vec3 s = normalize(cross(d, normalize(-c.xyz))+1e-5); c.xyz += d*position.y*(0.12+sp*0.012) + s*position.x*0.055*step(0.001,vL); gl_Position = projectionMatrix*c; }`,
-      fragmentShader: 'varying vec2 vU; varying float vL; void main(){ float g = (1.0-vU.x*vU.x)*(1.0-vU.y*vU.y); vec3 c = mix(vec3(1.0,0.22,0.03), vec3(1.0,0.82,0.5), vL); gl_FragColor = vec4(c*g*vL*7.0,1.0); }',
+      fragmentShader: 'varying vec2 vU; varying float vL; void main(){ float g = max(1.0-vU.x*vU.x, 0.0)*max(1.0-vU.y*vU.y, 0.0); vec3 c = mix(vec3(1.0,0.22,0.03), vec3(1.0,0.82,0.5), vL); gl_FragColor = vec4(c*g*vL*7.0,1.0); }',
     }), SPARKS);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 32;
@@ -302,7 +302,7 @@ export class Streaks {
           vec4 a = viewMatrix*uFrame*vec4(iSeed.xy, -z, 1.0), b = viewMatrix*uFrame*vec4(iSeed.xy, -z - uLen*(0.6+iSeed.w), 1.0);
           vec4 c = mix(a, b, uv.y); vec3 s = normalize(cross(normalize(b.xyz-a.xyz), normalize(-c.xyz))); c.xyz += s*position.x*0.022;
           vA = uAlpha*smoothstep(118.0, 50.0, z)*smoothstep(-10.0, 6.0, z)*(0.3+0.7*iSeed.w); gl_Position = projectionMatrix*c; }`,
-      fragmentShader: 'varying vec2 vU; varying float vA; void main(){ gl_FragColor = vec4(vec3(1.0,0.93,0.84)*(1.0-vU.x*vU.x)*(1.0-vU.y*vU.y)*vA, 1.0); }',
+      fragmentShader: 'varying vec2 vU; varying float vA; void main(){ gl_FragColor = vec4(vec3(1.0,0.93,0.84)*max(1.0-vU.x*vU.x, 0.0)*max(1.0-vU.y*vU.y, 0.0)*vA, 1.0); }',
     }), STREAKS);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 33;

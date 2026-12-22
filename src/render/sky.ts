@@ -39,7 +39,7 @@ float cloudDensity(vec3 p, float h, bool fine){
   float cov = texture(uNoise, vec3(w*0.011, 0.31)).r*0.62 + texture(uNoise, vec3(w*0.031+0.4, 0.7)).r*0.38;
   float profile = smoothstep(0.0,0.10,h)*smoothstep(1.0,0.35,h);
   float n = texture(uNoise, p*vec3(0.075,0.11,0.075)).g*0.66 + texture(uNoise, p*vec3(0.17,0.2,0.17)+0.3).g*0.34;
-  float base = n*profile + (cov-0.5)*1.65 - 0.36 - h*0.12;
+  float base = n*profile + (cov-0.5)*2.1 - 0.47 - h*0.10;
   if(base <= 0.0) return 0.0;
   if(fine){
     float e = texture(uNoise, p*0.52).b*0.62 + texture(uNoise, p*1.35).b*0.38;
@@ -78,7 +78,7 @@ void main(){
   vec3 sun = sunT(ro+vec3(0.0,2.5,0.0))*21.0;
   float g1 = 0.72, g2 = -0.18;
   float ph = 0.0796*mix((1.0-g2*g2)/pow(1.0+g2*g2-2.0*g2*mu,1.5), (1.0-g1*g1)/pow(1.0+g1*g1-2.0*g1*mu,1.5), 0.52);
-  vec3 ambTop = vec3(0.30,0.42,0.66)*0.62, ambBot = vec3(0.50,0.34,0.32)*0.36;
+  vec3 ambTop = vec3(0.40,0.50,0.72)*0.95, ambBot = vec3(0.62,0.44,0.44)*0.52;
   for(float i=0.0;i<steps;i++){
     float t = t0 + (i+j)*dt; vec3 p = ro + dir*t; float h = (length(p)-b0)/(b1-b0);
     vec3 q = vec3(p.x, p.y-RE, p.z);
@@ -88,7 +88,7 @@ void main(){
       for(int k=0;k<6;k++){ lt += st; vec3 lp = q + uSunDir*lt; float lh = (lp.y - 1.5)/(2.6); if(lh<1.0) od += cloudDensity(lp, clamp(lh,0.0,1.0), k<3)*st; st *= 1.75; }
       float beer = exp(-od*2.4)*0.80 + exp(-od*0.55)*0.20;
       float powder = 1.0 - exp(-d*3.6);
-      vec3 L = sun*ph*beer*mix(0.55,1.0,powder)*1.25 + mix(ambBot, ambTop, clamp(h*1.2,0.0,1.0));
+      vec3 L = sun*ph*beer*mix(0.6,1.0,powder)*2.3 + mix(ambBot, ambTop, clamp(h*1.2,0.0,1.0));
       float a = 1.0-exp(-d*dt*7.5);
       acc += T*a*L; tAvg += T*a*t; wAvg += T*a; T *= 1.0-a;
       if(T<0.01) break;

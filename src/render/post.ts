@@ -8,8 +8,8 @@ export interface Quality {
 export const QUALITY: Record<QualityName, Quality> = {
   low: { scale: 0.7, msaa: 0, shadow: 1024, sky: 512, skySteps: 36, blurTaps: 0, rays: false, reflect: false, density: 0.45 },
   medium: { scale: 0.85, msaa: 2, shadow: 2048, sky: 512, skySteps: 48, blurTaps: 6, rays: true, reflect: false, density: 0.75 },
-  high: { scale: 1, msaa: 4, shadow: 4096, sky: 1024, skySteps: 72, blurTaps: 9, rays: true, reflect: true, density: 1 },
-  ultra: { scale: 1.25, msaa: 4, shadow: 4096, sky: 1024, skySteps: 96, blurTaps: 14, rays: true, reflect: true, density: 1.25 },
+  high: { scale: 1, msaa: 4, shadow: 4096, sky: 1024, skySteps: 72, blurTaps: 14, rays: true, reflect: true, density: 1 },
+  ultra: { scale: 1.25, msaa: 4, shadow: 4096, sky: 1024, skySteps: 96, blurTaps: 20, rays: true, reflect: true, density: 1.25 },
 };
 
 const VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
@@ -62,7 +62,7 @@ vec3 gt(vec3 x){ const float P=1.0,a=1.08,m=0.24,l=0.42,c=1.30,b=0.0; float l0=(
   vec3 w0=1.0-smoothstep(0.0,m,x), w2=step(m+l0,x), w1=1.0-w0-w2; vec3 T=m*pow(x/m,vec3(c))+b, S=P-(P-S1)*exp(CP*(x-S0)), L=m+a*(x-m); return T*w0+L*w1+S*w2; }
 void main(){
   vec2 q = vUv-0.5; float r2 = dot(q,q);
-  float ca = (0.0012 + 0.0065*uBoost)*r2*2.0;
+  float ca = (0.0008 + 0.0026*uBoost)*r2*2.0;
   vec3 c = vec3(texture2D(tColor, vUv - q*ca).r, texture2D(tColor, vUv).g, texture2D(tColor, vUv + q*ca).b);
   vec3 bl = texture2D(tBloom, vUv).rgb;
   c = mix(c, bl, 0.075 + 0.03*uBoost) + max(bl - 1.6, 0.0)*0.05;
