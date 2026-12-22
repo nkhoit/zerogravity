@@ -176,11 +176,13 @@ enum Wire {
         at(804, 46).tap(); wait(3); shot("23-added")
         XCUIDevice.shared.orientation = .portrait
         XCUIDevice.shared.press(.home); wait(2)
-        let icon = XCUIApplication(bundleIdentifier: "com.apple.springboard").icons["Zerogravity"].firstMatch
+        let board = XCUIApplication(bundleIdentifier: "com.apple.springboard"), icon = board.icons["Zerogravity"].firstMatch
         guard icon.waitForExistence(timeout: 5) else { shot("24-no-icon"); log("home screen: no icon"); return }
+        for _ in 0..<4 where !icon.isHittable { board.swipeLeft(); wait(1.2) }
+        shot("24-icon")
         icon.tap(); wait(1); XCUIDevice.shared.orientation = .landscapeLeft
         log("home screen game boots: \(until("!!window.__zg", 90))"); wait(2)
-        let screen = XCUIApplication(bundleIdentifier: "com.apple.springboard").coordinate(withNormalizedOffset: .zero)
+        let screen = board.coordinate(withNormalizedOffset: .zero)
         screen.withOffset(CGVector(dx: 520, dy: 200)).tap(); wait(1.5); shot("25-home-screen-title")
         js("__zg.settings.best = 1; __zg.game.toRace(true); 0"); _ = until("__zg.game.world.time > 2", 40); shot("26-home-screen-race")
         log("home screen " + js(state) + " " + js("JSON.stringify((() => { const i = document.createElement('i'); i.style.cssText = 'position:fixed;padding:var(--st) var(--sr) var(--sb) var(--sl)'; document.body.append(i); const c = getComputedStyle(i); const o = { standalone: navigator.standalone, safe: [c.paddingTop, c.paddingRight, c.paddingBottom, c.paddingLeft], view: [document.getElementById('view').clientWidth, document.getElementById('view').clientHeight], screen: [screen.width, screen.height] }; i.remove(); return o; })())"))
