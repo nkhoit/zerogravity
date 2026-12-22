@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { GameAudio } from './audio/audio.ts';
-import type { EngineState, ListenerState, RivalState } from './audio/audio.ts';
+import { GameAudio, RACE_TRACKS } from './audio/audio.ts';
+import type { EngineState, ListenerState, RaceTrack, RivalState } from './audio/audio.ts';
 import { Input } from './input.ts';
 import type { Action } from './input.ts';
 import { VIEWS } from './render/camera.ts';
@@ -11,7 +11,7 @@ import type { Settings } from './settings.ts';
 import { clamp } from './sim/math.ts';
 import { makeFrame } from './sim/track.ts';
 import type { Track } from './sim/track.ts';
-import { World } from './sim/world.ts';
+import { COUNTDOWN, World } from './sim/world.ts';
 import { fmt, ord, Ui } from './ui/ui.ts';
 
 type State = 'title' | 'garage' | 'intro' | 'race' | 'results';
@@ -60,6 +60,7 @@ export class Game {
   private online = false;
   private hints = 0;
   private prompted = false;
+  private lowWarned = false;
   private unmuted = 0.8;
 
   constructor(stage: Stage, track: Track, settings: Settings, audio: GameAudio, ui: Ui) {
@@ -86,6 +87,7 @@ export class Game {
   applySettings() {
     const s = this.settings;
     this.audio.setVolumes({ master: s.master, music: s.music, sfx: s.sfx });
+    this.audio.setRaceTrack(s.raceTrack);
     this.stage.rig.shakeScale = s.shake;
     this.stage.rig.fovOffset = s.fov;
     if (!s.adaptive && this.stage.adaptive !== 1) { this.stage.adaptive = 1; this.resize(); }
@@ -144,7 +146,12 @@ export class Game {
     this.audio.setPaused(true);
     this.ui.settings(this.settings, true, this.stage.gpu, () => this.resume());
   }
-  resume() { this.paused = false; this.audio.setPaused(false); this.boostHeld = true; }
+  resume() {
+    this.paused = false; this.audio.setPaused(false); this.boostHeld = true;
+    const left = -this.world.time;
+    // The countdown stood still while the music did not, so line the drop up with GO again.
+    if (left > 0) { this.audio.setMusic('none', 0.1); this.audio.setMusic('race', 0.3, left); }
+  }
 
   private action(a: Action) {
     if (a === 'mute') {
@@ -155,7 +162,8 @@ export class Game {
     }
     if (this.state === 'race' || this.state === 'intro') {
       if (a === 'pause') { if (this.paused) this.ui.closeOverlay(); else if (this.state === 'race') this.pause(); else this.t = INTRO; return; }
-      if (this.paused) { if (a === 'restart') this.toRace(true); else if (a !== 'view') this.ui.nav(a); return; }
+      if (this.paused) { if (a === 'restart') this.toRace(true); else if (a !== 'view' && a !== 'track') this.ui.nav(a); return; }
+      if (a === 'track') this.nextTrack();
       if (a === 'view') this.stage.rig.view = VIEWS[(VIEWS.indexOf(this.stage.rig.view) + 1) % VIEWS.length];
       if (a === 'ok' && this.state === 'intro') this.t = INTRO;
       return;
@@ -164,13 +172,26 @@ export class Game {
     if (this.state === 'results' && (a === 'ok' || a === 'back') && performance.now() - this.resultsAt < 900) return;
     if (a === 'pause' || a === 'back') this.ui.nav('back');
     else if (a === 'restart') { if (this.state === 'results') this.toRace(true); }
-    else if (a !== 'view') this.ui.nav(a);
+    else if (a !== 'view' && a !== 'track') this.ui.nav(a);
   }
 
   /** The title screen shows the player's ship twice as often as anyone else. */
   private shotPlayer() { return Math.floor(this.stage.time / 6) % 3 !== 2; }
 
-  openSettings() { this.ui.settings(this.settings, false, this.stage.gpu, () => {}); }
+  openSettings() { this.ui.settings(this.settings, false, this.stage.gpu, () => this.audio.setMusic('menu', 0.8)); }
+
+  changed(key: keyof Settings) {
+    this.applySettings();
+    // Outside a race, picking a track plays it until the settings close.
+    if (key === 'raceTrack' && this.state !== 'race') this.audio.setMusic('race', 0.4);
+  }
+
+  private nextTrack() {
+    const all = Object.keys(RACE_TRACKS) as RaceTrack[], s = this.settings;
+    s.raceTrack = all[(all.indexOf(s.raceTrack) + 1) % all.length];
+    this.applySettings(); saveSettings(s);
+    this.ui.track(RACE_TRACKS[s.raceTrack]);
+  }
 
   // --- frame ------------------------------------------------------------------
   start() { this.last = performance.now(); requestAnimationFrame(this.loop); }
@@ -227,7 +248,7 @@ export class Game {
     else if (this.state === 'intro') {
       this.t += dt; mode = 'grid';
       Object.assign(w.input, inp);
-      if (this.t >= INTRO) { this.state = 'race'; w.start(); this.stage.rig.snap(w.player); this.ui.hudVisible(true); this.audio.setMusic('race', 0.4); mode = 'chase'; if (!this.manual && !document.hasFocus()) this.pause(); }
+      if (this.t >= INTRO) { this.state = 'race'; w.start(); this.stage.rig.snap(w.player); this.ui.hudVisible(true); this.audio.setMusic('race', 0.4, COUNTDOWN); mode = 'chase'; if (!this.manual && !document.hasFocus()) this.pause(); }
     } else if (!this.paused) {
       Object.assign(w.input, inp);
       const n0 = w.ticks;
@@ -295,6 +316,7 @@ export class Game {
             const t = p.lapTimes[p.lapTimes.length - 1];
             this.ui.message(last ? 'Final lap' : `Lap ${e.value}`, fmt(t));
             this.audio.setMusicIntensity(last ? 1 : 0.5);
+            if (last) this.audio.climax();
             this.record(p.bestLap);
           }
           break;
@@ -307,6 +329,8 @@ export class Game {
       }
     }
     w.events.length = 0;
+    if (p.energy >= 30) this.lowWarned = false;
+    else if (p.energy < 22 && !this.lowWarned) { this.lowWarned = true; this.audio.play('lowEnergy'); }
     if (p.recharging !== this.charging) { this.charging = p.recharging; this.audio.play(this.charging ? 'rechargeLoopStart' : 'rechargeLoopStop'); }
     // Whoosh when a rival goes by close alongside.
     for (let i = 1; i < w.ships.length; i++) {

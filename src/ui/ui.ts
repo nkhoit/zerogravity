@@ -4,6 +4,7 @@ import type { Track } from '../sim/track.ts';
 import { saveSettings } from '../settings.ts';
 import type { Settings } from '../settings.ts';
 import { LIVERIES } from '../render/shipView.ts';
+import { RACE_TRACKS } from '../audio/audio.ts';
 
 export const fmt = (t: number) => {
   if (!Number.isFinite(t)) return '-:--.---';
@@ -63,6 +64,7 @@ export class Ui {
   private flash = 0;
   private slow = 0;
   private posClass = 0;
+  private trackTimer = 0;
   private mapT: (x: number, z: number) => [number, number] = () => [0, 0];
   readonly on: MenuHandlers;
 
@@ -77,6 +79,7 @@ export class Ui {
       <div class="energy"><canvas width="760" height="52"></canvas></div>
       <svg class="map" data-k="map"></svg>
       <div class="ahead" data-k="tag"><span data-k="tagName"></span><em data-k="tagGap"></em></div>
+      <div class="track" data-k="track"></div>
       <div class="chaser" data-k="chaser"><span data-k="chaserName"></span></div></div>`);
     this.hud.querySelectorAll<HTMLElement>('[data-k]').forEach((e) => (this.el[e.dataset.k!] = e));
     this.energy = this.hud.querySelector('canvas')!.getContext('2d')!;
@@ -150,7 +153,9 @@ export class Ui {
     if (input && across) {
       if (input instanceof HTMLSelectElement) {
         input.selectedIndex = Math.max(0, Math.min(input.options.length - 1, input.selectedIndex + across));
-        this.dirty = input;
+        // Graphics reloads the page, so it waits for Enter; everything else applies at once.
+        if (input.dataset.s === 'quality') this.dirty = input;
+        else input.dispatchEvent(new Event('change'));
       } else if (input.type === 'checkbox') input.click();
       else { if (across > 0) input.stepUp(); else input.stepDown(); input.dispatchEvent(new Event('input')); }
       this.on.tick('move');
@@ -212,13 +217,14 @@ export class Ui {
       <label class="row"><span>Graphics</span><select data-s="quality">${['auto', 'low', 'medium', 'high', 'ultra'].map((q) => `<option value="${q}" ${q === s.quality ? 'selected' : ''}>${cap(q)}</option>`).join('')}</select></label>
       <label class="row"><span>Adaptive resolution</span><input type="checkbox" data-s="adaptive" ${s.adaptive ? 'checked' : ''}></label>
       ${range('assist', 'Steering assist', 0, 1, 0.1)}${range('blur', 'Motion blur', 0, 1.5, 0.1)}${range('shake', 'Camera shake', 0, 1.5, 0.1)}${range('fov', 'Field of view', -10, 14, 1)}
+      <label class="row"><span>Race music</span><select data-s="raceTrack">${Object.entries(RACE_TRACKS).map(([k, v]) => `<option value="${k}" ${k === s.raceTrack ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
       ${range('master', 'Volume', 0, 1, 0.05)}${range('music', 'Music', 0, 1, 0.05)}${range('sfx', 'Effects', 0, 1, 0.05)}
       <div class="note">Rendering on ${gpu}. Press Enter to apply a graphics change. It reloads the page${paused ? ' and ends this race. Steering assist applies from the next race' : ''}.</div></div>
       <div><h3>Controls</h3><div class="keys">
         <span><kbd>W</kbd> <kbd>↑</kbd></span><span>Accelerate</span><span><kbd>A</kbd> <kbd>D</kbd> <kbd>←</kbd> <kbd>→</kbd></span><span>Steer</span>
         <span><kbd>Q</kbd> <kbd>E</kbd></span><span>Air brakes for tight turns (or <kbd>Z</kbd> <kbd>X</kbd>)</span>
         <span><kbd>Space</kbd> <kbd>Shift</kbd></span><span>Boost, costs energy</span><span><kbd>S</kbd> <kbd>↓</kbd></span><span>Brake</span>
-        <span><kbd>C</kbd></span><span>Change view</span><span><kbd>Esc</kbd> <kbd>P</kbd></span><span>Pause</span><span><kbd>M</kbd></span><span>Mute</span></div>
+        <span><kbd>C</kbd></span><span>Change view</span><span><kbd>Esc</kbd> <kbd>P</kbd></span><span>Pause</span><span><kbd>N</kbd></span><span>Change race music</span><span><kbd>M</kbd></span><span>Mute</span></div>
         <div class="note">Gamepad: stick steers, RT accelerates, LT brakes, LB and RB are air brakes, X boosts. Press accelerate just before GO for a launch boost. Green strips recharge energy.</div></div></div>
       <div class="acts">${paused ? '<button class="btn" data-a="resume">Resume</button><button class="btn quiet" data-a="restart">Restart race</button><button class="btn quiet" data-a="title">Quit to title</button>' : '<button class="btn" data-a="close">Done</button>'}</div></div></div>`);
     const was = s.quality;
@@ -294,6 +300,14 @@ export class Ui {
     this.posClass = window.setTimeout(() => p.classList.remove('up', 'down'), 600);
   }
   hit() { this.flash = 1; }
+
+  /** Names the race track for a moment, out of the way of race messages. */
+  track(name: string) {
+    this.el.track.textContent = `Music: ${name}`;
+    this.el.track.classList.add('on');
+    clearTimeout(this.trackTimer);
+    this.trackTimer = window.setTimeout(() => this.el.track.classList.remove('on'), 2200);
+  }
 
   private set(k: string, v: string) {
     const e = this.el[k];

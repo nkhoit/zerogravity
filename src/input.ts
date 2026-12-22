@@ -1,7 +1,7 @@
 import { neutralInput } from './sim/ship.ts';
 import type { ShipInput } from './sim/ship.ts';
 
-export type Action = 'pause' | 'view' | 'mute' | 'restart' | 'up' | 'down' | 'left' | 'right' | 'ok' | 'back';
+export type Action = 'pause' | 'view' | 'mute' | 'track' | 'restart' | 'up' | 'down' | 'left' | 'right' | 'ok' | 'back';
 
 const HELD: Record<string, keyof typeof KEYS0> = {
   KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
@@ -11,7 +11,7 @@ const HELD: Record<string, keyof typeof KEYS0> = {
 };
 const KEYS0 = { left: false, right: false, gas: false, brake: false, airL: false, airR: false, boost: false };
 const PRESS: Record<string, Action> = {
-  Escape: 'pause', KeyP: 'pause', KeyC: 'view', KeyM: 'mute', KeyR: 'restart',
+  Escape: 'pause', KeyP: 'pause', KeyC: 'view', KeyM: 'mute', KeyN: 'track', KeyR: 'restart',
   ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
   Enter: 'ok', NumpadEnter: 'ok', Space: 'ok', Backspace: 'back',
 };

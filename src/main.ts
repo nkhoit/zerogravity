@@ -23,7 +23,7 @@ async function boot() {
     race: () => game.toRace(), garage: () => game.toGarage(), settings: () => game.openSettings(), title: () => game.toTitle(),
     resume: () => game.resume(), restart: () => game.toRace(true),
     hull: () => game.changeHull(),
-    changed: (s, k) => { saveSettings(s); if (k === 'quality') location.reload(); else game.applySettings(); },
+    changed: (s, k) => { saveSettings(s); if (k === 'quality') location.reload(); else game.changed(k); },
     tick: (k) => audio.play(k === 'move' ? 'uiMove' : k === 'select' ? 'uiSelect' : 'uiBack'),
   });
   const canvas = document.getElementById('view') as HTMLCanvasElement;

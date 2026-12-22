@@ -1,40 +1,47 @@
 /** Public audio facade: owns the AudioContext, the mix graph, music playback and frame-rate independent updates. */
-import {
-  loadNoise, PlayerEngine, RivalEngines, type EngineState, type ListenerState, type RivalState,
-} from './engine.ts';
-import { renderTrack, type Track, type TrackName } from './music.ts';
-import { SfxPlayer, type SfxName } from './sfx.ts';
-import { ceilingCurve, filterNode, gainNode, lerp, nextTask, SAMPLE_RATE, shaperNode, Smooth } from './synth.ts';
+import { Bank, loadTrack, playLoop, SAMPLE_RATE } from './bank.ts';
+import type { Track, TrackName } from './bank.ts';
+import { PlayerEngine, RivalEngines } from './engine.ts';
+import type { EngineState, ListenerState, RivalState } from './engine.ts';
+import { ceilingCurve, filterNode, gainNode, Smooth } from './nodes.ts';
+import { SfxPlayer } from './sfx.ts';
+import type { SfxName } from './sfx.ts';
 
 export type { EngineState, ListenerState, RivalState, SfxName };
+
+export type RaceTrack = Exclude<TrackName, 'menu' | 'results'>;
+export const RACE_TRACKS: Record<RaceTrack, string> = { dnb: 'Drum and bass', rock: 'Industrial rock', trance: 'Trance' };
 
 /** Parameter updates run at this rate at most; smoothing makes faster calls inaudible and only cost CPU. */
 const CONTROL_INTERVAL = 1 / 125;
 const UNLOCK_TIMEOUT_MS = 400;
 
-const MUSIC_LEVEL = 0.84;
-const ENGINE_LEVEL = 1.3;
-const RIVAL_LEVEL = 1.7;
+const MUSIC_LEVEL = 1.2;
+const ENGINE_LEVEL = 0.62;
+const RIVAL_LEVEL = 1.15;
 
-const DUCK: Partial<Record<SfxName, number>> = { boost: 0.7, finalLap: 0.55, finish: 0.45, wrecked: 0.4, go: 0.75, lap: 0.8 };
+const DUCK: Partial<Record<SfxName, number>> = { boost: 0.72, finalLap: 0.5, finish: 0.45, wrecked: 0.4, go: 0.85, lap: 0.8 };
 
 const unit = (v: number): number => (v > 0 ? Math.min(v, 1) : 0);
 /** Squared taper, so a linear slider feels linear to the ear. */
 const taper = (v: number): number => unit(v) ** 2;
 
-interface MusicVoice {
-  track: TrackName;
+type Scene = 'menu' | 'race' | 'results' | 'none';
+
+interface Voice {
+  name: TrackName;
+  track: Track;
   gain: GainNode;
-  sources: AudioBufferSourceNode[];
-  layer: Smooth | null;
-  tone: Smooth;
+  src: AudioBufferSourceNode;
+  /** Context time at which the track's loop start was, or will be, heard. */
+  origin: number;
 }
 
 interface Mix {
   ctx: AudioContext;
-  engine: PlayerEngine;
-  rivals: RivalEngines;
-  sfx: SfxPlayer;
+  world: AudioNode;
+  sfxBus: AudioNode;
+  tunnelBus: AudioNode;
   musicIn: AudioNode;
   musicDuck: AudioParam;
   master: Smooth;
@@ -43,10 +50,15 @@ interface Mix {
   worldGate: Smooth;
   pauseTone: Smooth;
   pauseLevel: Smooth;
+  drive: Smooth;
 }
 
+interface Players { engine: PlayerEngine; rivals: RivalEngines; sfx: SfxPlayer }
+
 function buildMix(ctx: AudioContext): Mix {
-  const ceiling = shaperNode(ctx, ceilingCurve(0.8, 0.97), ctx.destination);
+  const ceiling = ctx.createWaveShaper();
+  ceiling.curve = ceilingCurve(0.8, 0.97);
+  ceiling.connect(ctx.destination);
   // Undoes the automatic make-up gain browsers apply for this threshold and ratio.
   const trim = gainNode(ctx, 10 ** (-1.71 / 20), ceiling);
   const limiter = ctx.createDynamicsCompressor();
@@ -62,17 +74,15 @@ function buildMix(ctx: AudioContext): Mix {
   const duck = gainNode(ctx, 1, music);
   const pauseLevel = gainNode(ctx, 1, duck);
   const pauseTone = filterNode(ctx, 'lowpass', 20000, 0.6, pauseLevel);
+  // Holds a little top end and level back until the final lap.
+  const drive = filterNode(ctx, 'highshelf', 5000, 0.7, pauseTone);
 
   const sfx = gainNode(ctx, 0, master);
   const world = gainNode(ctx, 1, sfx);
-  const tunnelBus = gainNode(ctx, 1);
-  const noise = loadNoise();
   return {
-    ctx,
-    engine: new PlayerEngine(ctx, noise, gainNode(ctx, ENGINE_LEVEL, world), tunnelBus),
-    rivals: new RivalEngines(ctx, noise, gainNode(ctx, RIVAL_LEVEL, world, tunnelBus)),
-    sfx: new SfxPlayer(ctx, noise, world, sfx),
-    musicIn: gainNode(ctx, MUSIC_LEVEL, pauseTone),
+    ctx, world, sfxBus: sfx,
+    tunnelBus: gainNode(ctx, 1),
+    musicIn: gainNode(ctx, MUSIC_LEVEL, drive),
     musicDuck: duck.gain,
     master: new Smooth(master.gain, 0, 0.03),
     music: new Smooth(music.gain, 0, 0.03),
@@ -80,30 +90,38 @@ function buildMix(ctx: AudioContext): Mix {
     worldGate: new Smooth(world.gain, 1, 0.03),
     pauseTone: new Smooth(pauseTone.frequency, 20000, 0.07),
     pauseLevel: new Smooth(pauseLevel.gain, 1, 0.07),
+    drive: new Smooth(drive.gain, 0, 0.5),
   };
 }
 
 export class GameAudio {
   private mix: Mix | null = null;
+  private players: Players | null = null;
+  private bank: Bank | null = null;
   private failed = false;
-  private readonly tracks: Partial<Record<TrackName, Track>> = {};
-  private wanted: TrackName | 'none' = 'none';
-  private wantedFade = 0.8;
-  private voice: MusicVoice | null = null;
+  private readonly tracks = new Map<TrackName, Track>();
+  private readonly loading = new Set<TrackName>();
+  private scene: Scene = 'none';
+  private raceTrack: RaceTrack = 'dnb';
+  private fade = 0.8;
+  /** When the race track's drop should land, as performance.now() time in seconds; 0 when it no longer matters. */
+  private dropAt = 0;
+  private voice: Voice | null = null;
   private volumes = { master: 1, music: 1, sfx: 1 };
   private intensity = 0;
   private paused = false;
+  /** Lets a track chosen in the pause menu be heard properly before going back to the race. */
+  private auditioning = false;
   private sinceControl = 1;
 
   constructor() {
     if (typeof OfflineAudioContext === 'undefined') return;
-    // Rendering needs no user gesture, so music is usually ready before the first click.
-    setTimeout(() => void this.renderAll(), 0);
+    void this.preload();
     document.addEventListener('visibilitychange', () => this.followVisibility());
   }
 
   get ready(): boolean {
-    return this.mix?.ctx.state === 'running';
+    return this.mix?.ctx.state === 'running' && this.players !== null;
   }
 
   async unlock(): Promise<void> {
@@ -111,6 +129,7 @@ export class GameAudio {
     try {
       if (!this.mix) {
         this.mix = buildMix(new AudioContext({ sampleRate: SAMPLE_RATE, latencyHint: 'interactive' }));
+        this.buildPlayers();
         this.applyVolumes();
         this.applyPause();
         this.startWanted();
@@ -131,21 +150,21 @@ export class GameAudio {
   }
 
   update(dt: number, engine: EngineState | null, rivals: RivalState[], listener: ListenerState | null): void {
-    const { mix } = this;
-    if (!mix) return;
+    const { mix, players } = this;
+    if (!mix || !players) return;
     this.sinceControl += dt > 0 ? dt : 0;
     if (this.sinceControl < CONTROL_INTERVAL) return;
     this.sinceControl %= CONTROL_INTERVAL;
     const now = mix.ctx.currentTime;
-    mix.engine.update(engine, now);
-    mix.rivals.update(rivals, listener, now);
+    players.engine.update(engine, now);
+    players.rivals.update(rivals, listener, now);
   }
 
   play(name: SfxName, opts?: { intensity?: number; pan?: number }): void {
-    const { mix } = this;
+    const { mix, players } = this;
     // A suspended context would queue the sound and fire it, stale, on resume.
-    if (!mix || (mix.ctx.state !== 'running' && name !== 'rechargeLoopStop')) return;
-    mix.sfx.play(name, opts?.intensity ?? 1, opts?.pan ?? 0);
+    if (!mix || !players || (mix.ctx.state !== 'running' && name !== 'rechargeLoopStop')) return;
+    players.sfx.play(name, opts?.intensity ?? 1, opts?.pan ?? 0);
     const duck = DUCK[name];
     if (duck !== undefined) {
       const now = mix.ctx.currentTime;
@@ -155,20 +174,52 @@ export class GameAudio {
     }
   }
 
-  setMusic(track: 'menu' | 'race' | 'results' | 'none', fadeSeconds = 0.8): void {
-    if (track === this.wanted) return;
-    this.wanted = track;
-    this.wantedFade = fadeSeconds > 0 ? Math.min(fadeSeconds, 30) : 0.02;
+  /** `dropIn` is how many seconds from now the track should hit its first full bar. */
+  setMusic(scene: Scene, fadeSeconds = 0.8, dropIn = 0): void {
+    if (scene === this.scene) return;
+    this.scene = scene;
+    this.fade = fadeSeconds > 0 ? Math.min(fadeSeconds, 30) : 0.02;
+    this.dropAt = dropIn > 0 ? performance.now() / 1000 + dropIn : 0;
+    this.auditioning = false;
+    this.applyPause();
+    this.startWanted();
+  }
+
+  /** Changes the race track. During a race the new one comes straight in at its drop. */
+  setRaceTrack(name: RaceTrack): void {
+    if (name === this.raceTrack) return;
+    this.raceTrack = name;
+    this.fade = 0.5;
+    if (this.scene !== 'race') { void this.fetchTrack(name); return; }
+    this.auditioning = this.paused;
+    this.applyPause();
     this.startWanted();
   }
 
   setMusicIntensity(v: number): void {
     this.intensity = unit(v);
-    this.applyIntensity(0.5);
+    if (this.mix) this.mix.drive.to(-2.5 * (1 - this.intensity), this.mix.ctx.currentTime);
+  }
+
+  /** Jumps to the biggest part of the track on a bar line, leaving room for the final lap signal first. */
+  climax(): void {
+    const { mix, voice } = this;
+    if (!mix || !voice || this.scene !== 'race') return;
+    const bar = 240 / voice.track.bpm;
+    const now = mix.ctx.currentTime;
+    const at = voice.origin + Math.ceil((now + 0.8 - voice.origin) / bar) * bar;
+    // The jump lands at full level, not halfway out of the duck.
+    mix.musicDuck.cancelScheduledValues(now + 0.1);
+    mix.musicDuck.setTargetAtTime(1, at - 0.04, 0.012);
+    const offset = voice.track.climax;
+    const next = this.startVoice(voice.name, voice.track, at, offset, 0.012);
+    this.stopVoice(voice, at, 0.012);
+    this.voice = next;
   }
 
   setPaused(paused: boolean): void {
     this.paused = paused;
+    if (!paused) this.auditioning = false;
     this.applyPause();
   }
 
@@ -185,71 +236,88 @@ export class GameAudio {
     const { mix, paused } = this;
     if (!mix) return;
     const now = mix.ctx.currentTime;
+    const muffled = paused && !this.auditioning;
     mix.worldGate.to(paused ? 0 : 1, now);
-    mix.pauseTone.to(paused ? 520 : 20000, now);
-    mix.pauseLevel.to(paused ? 0.5 : 1, now);
+    mix.pauseTone.to(muffled ? 520 : 20000, now);
+    mix.pauseLevel.to(muffled ? 0.5 : 1, now);
   }
 
-  private applyIntensity(tau: number): void {
-    const { mix, voice, intensity } = this;
-    if (!mix || !voice) return;
-    const now = mix.ctx.currentTime;
-    voice.layer?.to(intensity, now, tau);
-    voice.tone.to(voice.track === 'race' ? lerp(9500, 20000, intensity) : 20000, now, tau);
+  private buildPlayers(): void {
+    const { mix, bank } = this;
+    if (!mix || !bank || this.players) return;
+    const { ctx, world, sfxBus, tunnelBus } = mix;
+    const sfx = new SfxPlayer(ctx, bank, world, sfxBus);
+    this.players = {
+      sfx,
+      engine: new PlayerEngine(ctx, bank, gainNode(ctx, ENGINE_LEVEL, world), tunnelBus, (amount) => sfx.play('boostEnd', amount, 0)),
+      rivals: new RivalEngines(ctx, bank, gainNode(ctx, RIVAL_LEVEL, world, tunnelBus)),
+    };
   }
 
-  /** Brings playback in line with the requested track; a track still rendering starts when it is done. */
+  private startVoice(name: TrackName, track: Track, at: number, offset: number, fade: number): Voice {
+    const { ctx, musicIn } = this.mix!;
+    const gain = gainNode(ctx, 0, musicIn);
+    gain.gain.setValueAtTime(0, at);
+    gain.gain.linearRampToValueAtTime(1, at + fade);
+    const src = playLoop(ctx, track, gain, at, offset);
+    return { name, track, gain, src, origin: at - (offset - track.start) };
+  }
+
+  private stopVoice(v: Voice, at: number, fade: number): void {
+    v.gain.gain.cancelScheduledValues(at);
+    v.gain.gain.setTargetAtTime(0, at, fade / 3);
+    v.src.stop(at + fade * 3);
+  }
+
+  /** Brings playback in line with the current scene; a track still loading starts when it is ready. */
   private startWanted(): void {
-    const { mix, wanted, wantedFade: fade } = this;
+    const { mix, scene, fade } = this;
     if (!mix) return;
+    const name: TrackName | null = scene === 'none' ? null : scene === 'race' ? this.raceTrack : scene;
     const now = mix.ctx.currentTime;
-    const old = this.voice;
-    if (old && old.track !== wanted) {
-      old.gain.gain.cancelScheduledValues(now);
-      old.gain.gain.setTargetAtTime(0, now, fade / 4);
-      for (const s of old.sources) s.stop(now + fade * 2);
+    if (this.voice?.name === name) return;
+    const track = name ? this.tracks.get(name) : undefined;
+    // Within a race keep the old track going until the new one can take over.
+    if (this.voice && (track || scene !== 'race' || !(this.voice.name in RACE_TRACKS))) {
+      this.stopVoice(this.voice, now, fade);
       this.voice = null;
     }
-    if (wanted === 'none' || this.voice) return;
-    const track = this.tracks[wanted];
-    if (!track) return;
-
-    const gain = gainNode(mix.ctx, 0, mix.musicIn);
-    gain.gain.setTargetAtTime(1, now, fade / 4);
-    const tone = filterNode(mix.ctx, 'lowpass', 20000, 0.5, gain);
-    const at = now + 0.02;
-    const start = (t: Track, out: AudioNode): AudioBufferSourceNode => {
-      const src = mix.ctx.createBufferSource();
-      src.buffer = t.buffer;
-      src.loop = true;
-      src.loopStart = t.start;
-      src.loopEnd = t.end;
-      src.connect(out);
-      src.start(at, t.start);
-      return src;
-    };
-    const sources = [start(track, tone)];
-    let layer: Smooth | null = null;
-    if (track.layer) {
-      const layerGain = gainNode(mix.ctx, 0, gain);
-      layer = new Smooth(layerGain.gain, 0, 0.5);
-      sources.push(start(track.layer, layerGain));
-    }
-    this.voice = { track: wanted, gain, sources, layer, tone: new Smooth(tone.frequency, 20000, 0.5) };
-    this.applyIntensity(0.02);
+    if (!name) return;
+    if (!track) { void this.fetchTrack(name); return; }
+    const at = now + 0.03;
+    const wait = this.dropAt - performance.now() / 1000;
+    // Early: join the lead-in so the drop lands on GO. Late or switching: begin at the drop itself.
+    const offset = wait > 0.05 ? Math.max(0, track.start + 0.03 - wait) : track.start;
+    const start = wait > track.start ? at + wait - track.start : at;
+    this.voice = this.startVoice(name, track, start, offset, wait > 0.05 ? 0.25 : Math.min(fade, 0.6));
   }
 
-  private async renderAll(): Promise<void> {
-    loadNoise();
-    await nextTask();
-    for (const name of ['menu', 'race', 'results'] as const) {
-      try {
-        this.tracks[name] = await renderTrack(name);
-        if (this.wanted === name) this.startWanted();
-      } catch (error) {
-        console.warn(`Music track "${name}" failed to render`, error);
-      }
+  private async fetchTrack(name: TrackName): Promise<void> {
+    if (this.tracks.has(name) || this.loading.has(name)) return;
+    this.loading.add(name);
+    try {
+      const track = await loadTrack(name);
+      // A decoded race track is about 35 MB, so only the current one stays in memory.
+      for (const old of this.tracks.keys()) if (old in RACE_TRACKS && old !== this.raceTrack && old !== this.voice?.name) this.tracks.delete(old);
+      this.tracks.set(name, track);
+      this.startWanted();
+    } catch (error) {
+      console.warn(`Music track "${name}" did not load`, error);
+    } finally {
+      this.loading.delete(name);
     }
+  }
+
+  private async preload(): Promise<void> {
+    void this.fetchTrack('menu');
+    try {
+      this.bank = await Bank.load();
+      this.buildPlayers();
+    } catch (error) {
+      console.warn('Sound effects did not load', error);
+    }
+    await this.fetchTrack(this.raceTrack);
+    await this.fetchTrack('results');
   }
 
   /** Frame updates stop in a hidden tab, which would leave the engine droning on its last state. */

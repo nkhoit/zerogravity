@@ -48,6 +48,8 @@ body { font: 500 calc(var(--u) * 1.7)/1.25 "Barlow Condensed", "Arial Narrow", s
 .hud .tags .charge { color: var(--field); }
 .hud .tags .low { color: var(--hot); }
 .hud .tags .off { color: var(--dim); }
+.hud .track { position: absolute; left: 50%; top: calc(var(--u) * 3); transform: translateX(-50%); font-size: calc(var(--u) * 2.4); font-weight: 700; background: rgba(11, 13, 18, 0.62); padding: 0.1em 0.7em; text-shadow: none; opacity: 0; transition: opacity 0.2s; }
+.hud .track.on { opacity: 1; }
 .hud .chaser { position: absolute; left: 50%; bottom: calc(var(--u) * 1.6); font-size: calc(var(--u) * 1.95); font-weight: 700; text-align: center; opacity: 0; transition: opacity 0.2s; }
 .hud .chaser::before { content: ""; display: block; margin: 0 auto calc(var(--u) * 0.3); width: 0; border: calc(var(--u) * 0.8) solid transparent; border-top: 0; border-bottom: calc(var(--u) * 1) solid var(--hot); }
 .hud .ahead { position: absolute; left: 0; top: 0; white-space: nowrap; font-size: calc(var(--u) * 1.95); font-weight: 700; will-change: transform; background: rgba(11, 13, 18, 0.62); padding: 0.05em 0.5em; text-shadow: none; }
