@@ -8,8 +8,6 @@ on:
         description: What to run
         type: choice
         options: [testPlay, testHomeScreen]
-  push:
-    branches: [dev/khoitran/mobile-ci]
 
 permissions:
   contents: read
@@ -23,7 +21,7 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 12
     env:
-      TEST: ${{ inputs.test || 'testHomeScreen' }}
+      TEST: ${{ inputs.test }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
