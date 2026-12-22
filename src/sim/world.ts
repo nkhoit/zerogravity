@@ -1,5 +1,5 @@
 import { clamp, damp, loopDelta, makeRng } from './math.ts';
-import { Pilot } from './ai.ts';
+import { BOOST_LOCK, Pilot } from './ai.ts';
 import type { Personality } from './ai.ts';
 import { collideShips, neutralInput, Ship, SPECS, TICK } from './ship.ts';
 import type { ShipInput, ShipSpec, SimEvent } from './ship.ts';
@@ -19,7 +19,7 @@ export const RIVALS: Entrant[] = [
   { name: 'Mila Ferro', team: 'Saltglass', hull: 'solstice', pace: 0.952, pilot: { skill: 0.74, aggression: 0.35, bias: -3.5 } },
 ];
 
-const PACE: Record<Difficulty, number> = { novice: 0.86, standard: 0.925, expert: 0.995 };
+const PACE: Record<Difficulty, number> = { novice: 0.89, standard: 0.925, expert: 0.995 };
 
 export type Phase = 'grid' | 'countdown' | 'racing' | 'done';
 
@@ -93,6 +93,8 @@ export class World {
     this.order.forEach((s, i) => (s.position = i + 1));
   }
 
+  get boostOnline() { return this.time >= BOOST_LOCK; }
+
   start() { if (this.phase === 'grid') this.phase = 'countdown'; }
 
   /** Advance by real time; returns the interpolation fraction for rendering. */
@@ -118,8 +120,8 @@ export class World {
       if (this.time < 0) return;
       this.phase = 'racing';
       if (throttleOn && this.throttleAt > -0.75 && !this.autopilot) {
-        this.player.dashT = 0.9;
-        this.player.u = 40;
+        this.player.dashT = 0.4;
+        this.player.u = 26;
         this.events.push({ type: 'launch', ship: 0, value: 1 });
       }
     }
@@ -134,6 +136,7 @@ export class World {
       } else {
         Object.assign(inp, this.input);
       }
+      if (!this.boostOnline) inp.boost = false;
       if (i > 0) this.rubberBand(ship);
       this.draft(ship, dt);
       ship.step(inp, this.track, dt, this.events);
@@ -146,9 +149,9 @@ export class World {
   /** Keeps the field in touch: small, capped, and never enough to hand anyone the race. */
   private rubberBand(ship: Ship) {
     const gap = this.player.dist - ship.dist;
-    const lead = clamp(gap / 420, -1, 1);
+    const lead = clamp(gap / 600, -1, 1);
     const e = this.entrants[ship.index];
-    ship.pace = e.pace * PACE[this.difficulty] * (1 + (lead > 0 ? lead * 0.035 : lead * 0.05));
+    ship.pace = e.pace * PACE[this.difficulty] * (1 + (lead > 0 ? lead * 0.06 : lead * 0.1));
   }
 
   private draft(ship: Ship, dt: number) {

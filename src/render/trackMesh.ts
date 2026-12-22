@@ -74,6 +74,10 @@ const ROAD_COLOR = /* glsl */ `
   float seam = max(seamS, seamD);
   road *= 1.0 - 0.7*seam; gRough = mix(gRough, 0.75, seam);
 
+  // Broad expansion joints crossing the whole road: a steady beat that rises with speed.
+  float joint = ln((fract(s / 24.0) - 0.5) * 24.0, 0.28, fs);
+  road = mix(road, road * 0.55 + vec3(0.012), joint * 0.8); gRough = mix(gRough, 0.6, joint * 0.8);
+
   // Painted markings, slightly worn.
   float wear = 0.62 + 0.38*smoothstep(0.30, 0.52, nB*0.5 + nA*0.5);
   float edge = ln(ad - (hw - 2.35), 0.13, fd);

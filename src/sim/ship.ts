@@ -18,9 +18,9 @@ export interface ShipSpec {
 
 export const SPECS: Record<ShipSpec['hull'], ShipSpec> = {
   lance: { hull: 'lance', topSpeed: 188, accel: 74, boostSpeed: 274, boostAccel: 265, grip: 5.0, turn: 1.0, toughness: 1.0 },
-  solstice: { hull: 'solstice', topSpeed: 185, accel: 78, boostSpeed: 270, boostAccel: 255, grip: 5.8, turn: 1.08, toughness: 0.95 },
-  ironwake: { hull: 'ironwake', topSpeed: 192, accel: 64, boostSpeed: 280, boostAccel: 285, grip: 4.3, turn: 0.94, toughness: 1.5 },
-  nightjar: { hull: 'nightjar', topSpeed: 184, accel: 86, boostSpeed: 284, boostAccel: 300, grip: 5.2, turn: 1.04, toughness: 0.75 },
+  solstice: { hull: 'solstice', topSpeed: 187, accel: 78, boostSpeed: 273, boostAccel: 255, grip: 5.8, turn: 1.08, toughness: 0.95 },
+  ironwake: { hull: 'ironwake', topSpeed: 190, accel: 64, boostSpeed: 275, boostAccel: 275, grip: 4.3, turn: 0.94, toughness: 1.5 },
+  nightjar: { hull: 'nightjar', topSpeed: 186, accel: 86, boostSpeed: 284, boostAccel: 300, grip: 5.2, turn: 1.04, toughness: 0.75 },
 };
 
 export interface ShipInput {
@@ -152,8 +152,8 @@ export class Ship {
     // --- steering -----------------------------------------------------------
     // Keys ramp gently at first, so a tap is a nudge and a hold is full lock in a quarter second.
     const want = clamp(input.steer, -1, 1);
-    const on = input.digital ? 2.4 + 7.5 * Math.abs(this.steer) : 9;
-    const ramp = want === 0 ? 9 : want * this.steer < 0 ? 15 : on;
+    const on = input.digital ? 3.4 + 7 * Math.abs(this.steer) : 11;
+    const ramp = want === 0 ? 9 : want * this.steer < 0 ? 24 : on;
     this.steer += clamp(want - this.steer, -ramp * dt, ramp * dt);
     this.air += ((input.airRight - input.airLeft) - this.air) * damp(11, dt);
     const bothAir = Math.min(input.airLeft, input.airRight);
@@ -163,7 +163,7 @@ export class Ship {
     const lowSpeed = clamp(v / 25, 0, 1);
     const grounded = this.airborne ? 0.55 : 1;
     const yawTarget = (this.steer * this.maxYaw(v) + this.air * AIR_YAW) * lowSpeed * grounded;
-    this.yawRate += (yawTarget - this.yawRate) * damp(14, dt);
+    this.yawRate += (yawTarget - this.yawRate) * damp(20, dt);
 
     const sdot = this.u / Math.max(0.25, 1 - this.d * k);
     const turn = k * sdot * dt;
@@ -210,7 +210,7 @@ export class Ship {
     } else {
       vf += (top - vf) * damp(1.05, dt);
     }
-    const drag = (1 - throttle) * (14 + vf * 0.16) + input.brake * 105 + bothAir * 70 + airAmt * 9;
+    const drag = (1 - throttle) * (14 + vf * 0.16) + input.brake * 105 + bothAir * 70 + airAmt * 16;
     vf = Math.max(0, vf - drag * dt);
     if (!this.airborne) {
       const f = track.sample(track.c.ty, this.dist);
@@ -292,14 +292,15 @@ export class Ship {
         const s = ((this.dist % track.length) + track.length) % track.length;
         if (s > r.s0 && s < r.s1 && this.d > r.d0 - 1 && this.d < r.d1 + 1) {
           this.recharging = true;
-          this.energy = Math.min(100, this.energy + 40 * dt);
+          this.energy = Math.min(100, this.energy + 25 * dt);
         }
       }
     }
 
     // --- presentation attitude (kept in the sim so it is rate independent) ---
-    const lean = -(this.yawRate * 0.5 + this.air * 0.3) * clamp(v / 90, 0.2, 1);
-    this.roll += (clamp(lean, -0.85, 0.85) - this.roll) * damp(8.5, dt);
+    // Leaning on the key as well as the yaw makes the ship answer before its line changes.
+    const lean = -(this.steer * 0.22 + this.yawRate * 0.32 + this.air * 0.3) * clamp(v / 90, 0.2, 1);
+    this.roll += (clamp(lean, -0.85, 0.85) - this.roll) * damp(14, dt);
     const pitchT = clamp(this.vh * 0.012 + (boosting ? 0.035 : 0) - input.brake * 0.05 + (this.airborne ? -0.05 : 0), -0.22, 0.22);
     this.pitch += (pitchT - this.pitch) * damp(9, dt);
     this.topSpeedSeen = Math.max(this.topSpeedSeen, this.u);
@@ -321,7 +322,7 @@ export class Ship {
     this.d = clamp(track.lineAt(this.dist), -8, 8);
     this.h = HOVER + 1.2; this.vh = 0;
     this.u = 110; this.w = 0; this.psi = 0; this.yawRate = 0; this.steer = 0;
-    this.energy = 55;
+    this.energy = 28;
     this.invulnT = 2.5;
     this.savePose();
     events.push({ type: 'respawn', ship: this.index, value: 1 });
@@ -340,7 +341,7 @@ export function collideShips(a: Ship, b: Ship, track: Track, events: SimEvent[])
   if (r >= 1) return;
   // Resolve along the scaled normal, biased sideways: nose-to-tail contact should
   // slide the ships apart, not stop the one behind dead.
-  let gx = nx * 0.35 / HL, gy = (r < 1e-3 ? 1 : ny || 0.05) / HW;
+  let gx = nx * 0.12 / HL, gy = (r < 1e-3 ? 1 : ny || 0.05) / HW;
   const gl = Math.hypot(gx, gy);
   gx /= gl; gy /= gl;
   const push = (1 - r) * HW * 0.5;
@@ -349,7 +350,7 @@ export function collideShips(a: Ship, b: Ship, track: Track, events: SimEvent[])
   const rel = (a.u - b.u) * gx + (a.w - b.w) * gy;
   if (rel < 0) {
     const ma = a.spec.toughness, mb = b.spec.toughness;
-    const j = (-1.45 * rel) / (1 / ma + 1 / mb);
+    const j = Math.min((-1.45 * rel) / (1 / ma + 1 / mb), 16 * Math.min(ma, mb));
     a.u += (j * gx) / ma; a.w += (j * gy) / ma;
     b.u -= (j * gx) / mb; b.w -= (j * gy) / mb;
     const hit = clamp(-rel / 40, 0, 1);

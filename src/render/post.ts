@@ -15,7 +15,7 @@ export const QUALITY: Record<QualityName, Quality> = {
 const VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 
 const BLUR = /* glsl */ `
-varying vec2 vUv; uniform sampler2D tColor; uniform sampler2D tDepth; uniform mat4 uReproj; uniform float uShutter; uniform vec2 uRes;
+varying vec2 vUv; uniform sampler2D tColor; uniform sampler2D tDepth; uniform mat4 uReproj; uniform float uShutter; uniform vec2 uRes; uniform float uCap;
 #ifndef TAPS
 #define TAPS 8
 #endif
@@ -24,7 +24,7 @@ void main(){
   float z = textureLod(tDepth, vUv, 0.0).r;
   vec4 p = uReproj * vec4(vUv*2.0-1.0, z*2.0-1.0, 1.0);
   vec2 vel = (vUv - (p.xy/p.w*0.5+0.5)) * uShutter;
-  float asp = uRes.x/uRes.y; float l = length(vel*vec2(asp,1.0)); vel *= min(1.0, 0.055/max(l,1e-5));
+  float asp = uRes.x/uRes.y; float l = length(vel*vec2(asp,1.0)); vel *= min(1.0, uCap/max(l,1e-5));
   if(c.a < 0.5 || l*uRes.y < 0.75){ gl_FragColor = c; return; }
   float j = fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(0.06711056,0.00583715)))) - 0.5;
   vec4 acc = vec4(c.rgb, 1.0);
@@ -185,7 +185,7 @@ export class Post {
     });
     const v2 = () => new THREE.Vector2();
     this.m = {
-      blur: mk(BLUR, { tColor: null, tDepth: null, uReproj: new THREE.Matrix4(), uShutter: 1, uRes: v2() }, { TAPS: Math.max(1, q.blurTaps) }),
+      blur: mk(BLUR, { tColor: null, tDepth: null, uReproj: new THREE.Matrix4(), uShutter: 1, uRes: v2(), uCap: 0.055 }, { TAPS: Math.max(1, q.blurTaps) }),
       ssr: mk(SSR, { tColor: null, tDepth: null, uVP: new THREE.Matrix4(), uInvVP: new THREE.Matrix4(), uCam: new THREE.Vector3(), uRes: v2(), uSky: null }),
       ssrApply: mk(SSR_APPLY, { tColor: null, tSsr: null, uTexel: v2() }),
       down: mk(DOWN, { tColor: null, uTexel: v2(), uFirst: 0 }),
@@ -237,6 +237,7 @@ export class Post {
       u('blur').uReproj.value.multiplyMatrices(this.prevVP, this.inv);
       // Exposure time is fixed, so blur length does not depend on the display's refresh rate.
       u('blur').uShutter.value = Math.min(4, (p.blur * (1 / 105)) / p.dt);
+      u('blur').uCap.value = 0.05 + 0.035 * p.boost;
       u('blur').tColor.value = src; u('blur').tDepth.value = this.hdr.depthTexture;
       u('blur').uRes.value.set(this.hdr.width, this.hdr.height);
       this.pass(this.m.blur, this.blurRT);

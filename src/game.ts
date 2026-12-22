@@ -48,6 +48,10 @@ export class Game {
   private fastFrames = 0;
   private avg = 8;
   private bestBefore = 0;
+  private newBest = false;
+  private shown = 0;
+  private online = false;
+  private hints = 0;
 
   constructor(stage: Stage, track: Track, settings: Settings, audio: GameAudio, ui: Ui) {
     this.stage = stage; this.track = track; this.settings = settings; this.audio = audio; this.ui = ui;
@@ -108,7 +112,7 @@ export class Game {
   private newWorld() {
     this.world = new World(this.track, { seed: this.seed++, hull: this.settings.hull, difficulty: this.settings.difficulty, assist: this.settings.assist });
     this.stage.attach(this.world);
-    this.finishT = -1; this.count = 9; this.hurt = 0; this.charging = false;
+    this.finishT = -1; this.count = 9; this.hurt = 0; this.charging = false; this.online = false;
     this.passed = this.world.ships.map((s) => s.dist);
     this.fade = 0;
   }
@@ -135,7 +139,7 @@ export class Game {
     if (a === 'mute') { this.settings.master = this.settings.master > 0 ? 0 : 0.8; this.applySettings(); saveSettings(this.settings); return; }
     if (this.state === 'race' || this.state === 'intro') {
       if (a === 'pause') { if (this.paused) this.ui.closeOverlay(); else if (this.state === 'race') this.pause(); else this.t = INTRO; return; }
-      if (this.paused) { if (a === 'back') this.ui.closeOverlay(); return; }
+      if (this.paused) { if (a === 'restart') this.toRace(true); else if (a !== 'view') this.ui.nav(a); return; }
       if (a === 'view') this.stage.rig.view = VIEWS[(VIEWS.indexOf(this.stage.rig.view) + 1) % VIEWS.length];
       if (a === 'ok' && this.state === 'intro') this.t = INTRO;
       return;
@@ -190,18 +194,26 @@ export class Game {
         const n = Math.ceil(-w.time);
         if (n !== this.count && n <= 3 && n > 0) { this.ui.countdown(n); this.audio.play('countdown'); this.count = n; }
       } else if (this.count !== 0) { this.count = 0; this.ui.countdown(0); this.audio.play('go'); }
+      if (w.boostOnline && !this.online) { this.online = true; this.ui.message('Boost online'); }
+      if (this.hints < 2 && w.player.energy < 55 && !w.player.recharging && w.time > 12) { this.hints = w.player.lap >= 2 ? 2 : this.hints + 1; if (this.hints === 1 || w.player.lap >= 2) this.ui.message('Energy running down', 'Green strips recharge it'); }
       if (w.player.finished) {
         if (this.finishT < 0) this.finishT = 0;
         this.finishT += dt;
         if (this.finishT > 1.6) mode = 'live';
         if (this.finishT > 2.6 && this.state === 'race') {
           this.state = 'results';
-          this.ui.results(w, this.bestBefore === 0 || w.player.bestLap < this.bestBefore);
+          this.newBest = this.bestBefore === 0 || w.player.bestLap < this.bestBefore;
+          this.shown = w.ships.filter((s) => s.finished).length;
+          this.ui.results(w, this.newBest);
           this.audio.setMusic('results', 1);
         }
       }
     } else alpha = 1;
-    if (this.state === 'results') mode = 'live';
+    if (this.state === 'results') {
+      mode = 'live';
+      const done = w.ships.filter((s) => s.finished).length;
+      if (done !== this.shown) { this.shown = done; this.ui.resultRows(w); }
+    }
 
     this.stage.render(w, alpha, this.paused ? 1e-6 : dt, {
       mode, t: clamp(this.t / INTRO, 0, 0.9999), blur: this.paused ? 0 : this.settings.blur, hurt: this.hurt, fade: this.fade, showroomShift: -2.0,
@@ -216,10 +228,10 @@ export class Game {
     for (const e of w.events) {
       const mine = e.ship === 0;
       switch (e.type) {
-        case 'boost': if (mine) this.audio.play('boost'); break;
-        case 'launch': this.audio.play('boost', { intensity: 0.7 }); this.ui.message('Launch boost'); break;
+        case 'boost': if (mine) { this.audio.play('boost'); this.stage.rig.kick(1); this.stage.flash = 1; } break;
+        case 'launch': this.stage.rig.kick(1); this.stage.flash = 1; this.audio.play('boost', { intensity: 0.7 }); this.ui.message('Launch boost'); break;
         case 'boostEmpty': if (mine) this.audio.play('boostEmpty'); break;
-        case 'dashPad': if (mine) { this.audio.play('dashPad'); this.stage.rig.bump(0.12); } break;
+        case 'dashPad': if (mine) { this.audio.play('dashPad'); this.stage.rig.kick(0.7); this.stage.flash = 0.7; } break;
         case 'wallHit':
           this.burst(e.ship, Math.sign(e.value), 14 + Math.abs(e.value) * 60);
           if (mine) { const k = Math.abs(e.value); this.audio.play('wallHit', { intensity: 0.35 + k * 0.65, pan: Math.sign(e.value) * 0.6 }); this.stage.rig.bump(0.35 + k); this.hurt = Math.max(this.hurt, 0.3 + k * 0.7); this.ui.hit(); }

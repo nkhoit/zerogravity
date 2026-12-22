@@ -30,8 +30,8 @@ export class Input {
   constructor() {
     window.addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      const tag = (e.target as HTMLElement).tagName;
-      if (e.code in HELD || e.code in PRESS) { if (tag !== 'INPUT' && tag !== 'SELECT') e.preventDefault(); }
+      // Menus are driven through onAction, so native activation would fire twice.
+      if (e.code in HELD || e.code in PRESS) e.preventDefault();
       this.onGesture();
       if (e.repeat) return;
       this.down.add(e.code);

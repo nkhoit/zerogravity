@@ -51,6 +51,9 @@ export class Ui {
   private index = 0;
   private overlay: HTMLElement | null = null;
   private overlayClose: (() => void) | null = null;
+  private rows: HTMLElement[] = [];
+  private row = 0;
+  private pending = 0;
   private readonly el: Record<string, HTMLElement> = {};
   private readonly cache = new Map<HTMLElement, string>();
   private readonly dots: SVGCircleElement[] = [];
@@ -66,13 +69,14 @@ export class Ui {
     this.on = on;
     this.hud = h(`<div class="hud hide">
       <div class="pos"><b class="num" data-k="pos">8</b><i><span data-k="ord">th</span><small>of 8</small></i></div>
-      <div class="gaps"><span><em>Ahead</em><b data-k="ahead"></b></span><span><em>Behind</em><b data-k="behind"></b></span></div>
+      <div class="gaps"><span data-k="rowA"><em>Ahead</em><b data-k="ahead"></b></span><span data-k="rowB"><em>Behind</em><b data-k="behind"></b></span></div>
       <div class="lap"><div class="n num"><small>Lap </small><span data-k="lap">1</span><small data-k="laps">/3</small></div><div class="t num" data-k="time">0:00.000</div><div class="b" data-k="best"></div></div>
-      <div class="tags"><span class="low" data-k="low">Energy low</span><span class="charge" data-k="charge">Recharging</span><span class="draft" data-k="draft">Slipstream</span></div>
+      <div class="tags"><span class="low" data-k="low">Energy low</span><span class="charge" data-k="charge">Recharging</span><span class="draft" data-k="draft">Slipstream</span><span class="off" data-k="off">Boost charging</span></div>
       <div class="speed" data-k="speedBox"><b class="num" data-k="speed">0</b><small>km/h</small></div>
       <div class="energy"><canvas width="760" height="52"></canvas></div>
       <svg class="map" data-k="map"></svg>
-      <div class="ahead" data-k="tag"><span data-k="tagName"></span><em data-k="tagGap"></em></div></div>`);
+      <div class="ahead" data-k="tag"><span data-k="tagName"></span><em data-k="tagGap"></em></div>
+      <div class="chaser" data-k="chaser"><span data-k="chaserName"></span></div></div>`);
     this.hud.querySelectorAll<HTMLElement>('[data-k]').forEach((e) => (this.el[e.dataset.k!] = e));
     this.energy = this.hud.querySelector('canvas')!.getContext('2d')!;
     this.buildMap(track);
@@ -108,7 +112,7 @@ export class Ui {
   }
 
   nav(dir: Nav) {
-    if (this.overlay) { if (dir === 'back') this.closeOverlay(); return; }
+    if (this.overlay) { this.navOverlay(dir); return; }
     if (!this.screen) return;
     const garage = this.screen.classList.contains('garage');
     if (dir === 'back') { if (garage) { this.on.tick('back'); this.on.title(); } return; }
@@ -122,6 +126,28 @@ export class Ui {
     if (dir === 'up' || dir === 'left') this.select(this.index - 1);
     else if (dir === 'down' || dir === 'right') this.select(this.index + 1);
     else this.items[this.index]?.click();
+  }
+
+  /** Up and down walk every setting and button; left and right change the selected setting. */
+  private navOverlay(dir: Nav) {
+    if (dir === 'back') { this.closeOverlay(); return; }
+    const l = this.rows, cur = l[this.row];
+    const input = cur?.querySelector<HTMLInputElement | HTMLSelectElement>('[data-s]') ?? null;
+    const across = dir === 'left' ? -1 : dir === 'right' ? 1 : 0;
+    if (dir === 'ok') { if (input instanceof HTMLInputElement && input.type === 'checkbox') input.click(); else if (!input) cur?.click(); return; }
+    if (input && across) {
+      if (input instanceof HTMLSelectElement) {
+        input.selectedIndex = Math.max(0, Math.min(input.options.length - 1, input.selectedIndex + across));
+        clearTimeout(this.pending);
+        this.pending = window.setTimeout(() => input.dispatchEvent(new Event('change')), 700);
+      } else if (input.type === 'checkbox') input.click();
+      else { if (across > 0) input.stepUp(); else input.stepDown(); input.dispatchEvent(new Event('input')); }
+      this.on.tick('move');
+      return;
+    }
+    this.row = (this.row + (dir === 'up' || dir === 'left' ? -1 : 1) + l.length) % l.length;
+    l.forEach((r, i) => r.classList.toggle('sel', i === this.row));
+    this.on.tick('move');
   }
 
   title(gpuNote: string) {
@@ -140,6 +166,7 @@ export class Ui {
       <div class="stats">${STATS.map((n) => `<span>${n}</span><i></i>`).join('')}</div>
       <div class="lbl">Rivals</div><div class="seg">${(['novice', 'standard', 'expert'] as Difficulty[]).map((d) => `<button data-d="${d}">${cap(d)}</button>`).join('')}</div>
       <div class="note"><kbd>←</kbd><kbd>→</kbd> machine &nbsp; <kbd>↑</kbd><kbd>↓</kbd> rivals &nbsp; <kbd>Enter</kbd> start</div>
+      <div class="note tips"><kbd>W</kbd> accelerate <kbd>A</kbd><kbd>D</kbd> steer <kbd>Space</kbd> boost <kbd>Q</kbd><kbd>E</kbd> air brakes for tight corners. Press <kbd>W</kbd> on the last beep before GO for a launch boost. Boosting spends energy and green strips give it back.</div>
       <div class="go"><button class="btn" data-a="race">Start race</button><button class="btn quiet" data-a="title">Back</button></div></div></div>`);
     const paint = () => {
       el.querySelectorAll<HTMLElement>('[data-h]').forEach((b) => b.classList.toggle('sel', b.dataset.h === s.hull));
@@ -192,6 +219,10 @@ export class Ui {
     act('resume', () => this.on.resume()); act('restart', () => this.on.restart()); act('title', () => this.on.title()); act('close', onClose);
     this.overlay = el;
     this.overlayClose = onClose;
+    this.rows = [...el.querySelectorAll<HTMLElement>('.row, .acts .btn')];
+    this.row = this.rows.findIndex((r) => r.classList.contains('btn'));
+    this.rows[this.row].classList.add('sel');
+    this.rows.forEach((r, i) => r.addEventListener('pointerenter', () => { this.row = i; this.rows.forEach((q, k) => q.classList.toggle('sel', k === i)); }));
     this.root.append(el);
   }
 
@@ -206,10 +237,9 @@ export class Ui {
 
   results(world: World, newBest: boolean) {
     this.hud.classList.add('hide');
-    const p = world.player, rows = world.results(), t0 = rows[0].time;
-    const el = h(`<div class="screen results"><div class="wash"></div><div class="panel"><div class="place num">${p.position}${ord(p.position)}<small>${p.position === 1 ? 'You won' : p.position <= 3 ? 'On the podium' : `of ${rows.length}`}</small></div>
-      <table><tr><th></th><th>Pilot</th><th>Team</th><th>Time</th><th>Best lap</th></tr>
-      ${rows.map((r, i) => `<tr class="${r.ship === 0 ? 'me' : ''}"><td>${i + 1}</td><td>${r.name}</td><td class="team">${r.ship === 0 ? HULLS[r.hull].name : r.team}</td><td>${i === 0 ? fmt(r.time) : `+${(r.time - t0).toFixed(3)}`}</td><td>${fmt(r.bestLap)}</td></tr>`).join('')}</table>
+    const p = world.player;
+    const el = h(`<div class="screen results"><div class="wash"></div><div class="panel"><div class="place num">${p.position}${ord(p.position)}<small>${p.position === 1 ? 'You won' : p.position <= 3 ? 'On the podium' : `of ${world.ships.length}`}</small></div>
+      <table></table>
       <div class="note">${newBest ? `New personal best lap: ${fmt(p.bestLap)}. ` : ''}Your laps: ${p.lapTimes.map(fmt).join(', ')}. Top speed ${Math.round(p.topSpeedSeen * KMH)} km/h.</div>
       <div class="acts"><button class="btn" data-a="restart">Race again</button><button class="btn quiet" data-a="garage">Change machine</button><button class="btn quiet" data-a="title">Title</button></div></div></div>`);
     el.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => b.addEventListener('click', () => {
@@ -217,6 +247,16 @@ export class Ui {
       if (b.dataset.a === 'restart') this.on.restart(); else if (b.dataset.a === 'garage') this.on.garage(); else this.on.title();
     }));
     this.show(el, '.acts .btn');
+    this.resultRows(world);
+  }
+
+  /** Redrawn as the rest of the field comes home; ships still racing are marked as such. */
+  resultRows(world: World) {
+    const table = this.screen?.querySelector('table');
+    if (!table) return;
+    const rows = world.results(), t0 = rows[0].time;
+    table.innerHTML = `<tr><th></th><th>Pilot</th><th>Team</th><th>Time</th><th>Best lap</th></tr>
+      ${rows.map((r, i) => `<tr class="${r.ship === 0 ? 'me' : ''}"><td>${i + 1}</td><td>${r.name}</td><td class="team">${r.ship === 0 ? HULLS[r.hull].name : r.team}</td><td>${r.projected ? 'Racing' : i === 0 ? fmt(r.time) : `+${(r.time - t0).toFixed(3)}`}</td><td>${fmt(r.bestLap)}</td></tr>`).join('')}`;
   }
 
   // --- race -------------------------------------------------------------------
@@ -291,8 +331,21 @@ export class Ui {
     this.set('time', fmt(Math.max(0, world.time)));
     this.set('best', p.lapTimes.length ? `Last ${fmt(p.lapTimes[p.lapTimes.length - 1])}   Best ${fmt(p.bestLap)}` : '');
     const a = world.order[p.position - 2], b = world.order[p.position];
-    const gap = (o: { dist: number } | undefined, sign: string, v: number) => (o ? `${sign}${Math.min(99.9, Math.abs(o.dist - p.dist) / Math.max(60, v)).toFixed(1)}` : '');
-    this.set('ahead', gap(a, '+', p.speed)); this.set('behind', gap(b, '-', b?.u ?? 100));
+    // Seconds mean nothing in a pack, so close gaps read in metres.
+    const gap = (o: { dist: number } | undefined, v: number) => {
+      if (!o) return '';
+      const m = Math.abs(o.dist - p.dist), t = m / Math.max(60, v);
+      return t < 0.3 ? `${m.toFixed(0)} m` : `${Math.min(99.9, t).toFixed(1)} s`;
+    };
+    this.set('ahead', gap(a, p.speed)); this.set('behind', gap(b, b?.u ?? 100));
+    this.el.rowA.style.visibility = a ? '' : 'hidden'; this.el.rowB.style.visibility = b ? '' : 'hidden';
+    this.el.off.classList.toggle('on', !world.boostOnline && world.phase === 'racing');
+    const back = b ? p.dist - b.dist : 999, chase = b !== undefined && back > 5 && back < 70 && world.time > 6;
+    this.el.chaser.style.opacity = chase ? '1' : '0';
+    if (chase) {
+      this.set('chaserName', world.entrants[b.index].name);
+      this.el.chaser.style.transform = `translateX(calc(-50% + ${(Math.max(-14, Math.min(14, b.d - p.d)) * 1.9).toFixed(2)}vw))`;
+    }
     this.el.draft.classList.toggle('on', p.draft > 0.3);
     this.el.charge.classList.toggle('on', p.recharging);
     this.el.low.classList.toggle('on', p.energy < 22 && Math.floor(world.time * 5) % 2 === 0);

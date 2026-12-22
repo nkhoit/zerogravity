@@ -30,6 +30,8 @@ export class ChaseRig {
   }
 
   bump(v: number) { this.b.shake = Math.min(1.4, this.b.shake + v); }
+  /** The jolt when boost lights: applied straight to the lens, not smoothed. */
+  kick(v = 1) { this.b.kick = Math.max(this.b.kick, v); this.bump(0.3 * v); }
 
   step(ship: Ship, track: Track, dt: number) {
     Object.assign(this.a, this.b);
@@ -41,9 +43,10 @@ export class ChaseRig {
     b.d += (clamp(ship.d - Math.sin(course) * 3.2, -lim, lim) - b.d) * damp(10.5, dt);
     b.look += (ship.d + clamp(course * 13 + ship.psi * 3.5, -7, 7) - b.look) * damp(8, dt);
     const far = this.view === 'far' ? 1 : 0;
-    b.h += (3.05 + far * 1.5 + ship.h * 0.55 - 0.25 * boost - b.h) * damp(7, dt);
-    b.fov += (56 + 13 * Math.pow(Math.min(n, 1), 1.6) + 17 * boost - b.fov) * damp(boost > 0.5 ? 6.5 : 3.2, dt);
-    b.back += (9.6 + far * 3.6 - 1.0 * Math.min(n, 1) + 1.3 * boost - b.back) * damp(5, dt);
+    b.h += (3.05 + far * 1.5 + ship.h * 0.55 - 0.6 * boost - b.h) * damp(7, dt);
+    b.fov += (56 + 13 * Math.pow(Math.min(n, 1), 1.6) + 13.5 * boost - b.fov) * damp(boost > 0.5 ? 10 : 3.2, dt);
+    b.back += (9.4 + far * 3.6 - 1.0 * Math.min(n, 1) + 0.6 * boost - b.back) * damp(5, dt);
+    b.kick *= Math.exp(-6 * dt);
     b.roll += (ship.roll * 0.2 - b.roll) * damp(6, dt);
     b.shake *= Math.exp(-5.5 * dt);
   }
@@ -51,7 +54,8 @@ export class ChaseRig {
   apply(cam: THREE.PerspectiveCamera, pose: Pose, ship: Ship, track: Track, alpha: number, time: number) {
     const L = (k: keyof RigState) => lerp(this.a[k], this.b[k], alpha);
     const nose = this.view === 'nose';
-    const back = nose ? -1.2 : L('back');
+    const kick = L('kick');
+    const back = nose ? -1.2 : L('back') + 1.3 * kick;
     const f = track.frame(pose.dist - back, this.f);
     const g = track.frame(pose.dist + 17, this.g);
     const d = nose ? pose.d : L('d'), h = nose ? pose.h + 0.95 : L('h');
@@ -69,7 +73,7 @@ export class ChaseRig {
     this.up.x += f.rx * sr; this.up.y += f.ry * sr; this.up.z += f.rz * sr;
     cam.up.copy(this.up).normalize();
     cam.lookAt(this.target);
-    cam.fov = clamp(L('fov') + this.fovOffset + (nose ? 6 : 0), 40, 112);
+    cam.fov = clamp(L('fov') + 5.5 * kick + this.fovOffset + (nose ? 6 : 0), 40, 112);
     cam.near = 0.3;
     cam.updateProjectionMatrix();
   }

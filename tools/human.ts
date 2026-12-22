@@ -10,8 +10,10 @@ export class Human {
   private q: { t: number; need: number; air: number; boost: boolean }[] = [];
   private t = 0; private next = 0; private phase = 0; private aimErr = 0; private errT = 0;
   private readonly delay: number; private readonly skill: number; private readonly rng: () => number;
+  /** Knows that green strips recharge energy and goes for them. */
+  readonly strips: boolean;
   private readonly out: ShipInput = { steer: 0, throttle: 1, brake: 0, airLeft: 0, airRight: 0, boost: false, digital: true };
-  constructor(delay: number, skill: number, rng: () => number) { this.delay = delay; this.skill = skill; this.rng = rng; }
+  constructor(delay: number, skill: number, rng: () => number, strips = false) { this.delay = delay; this.skill = skill; this.rng = rng; this.strips = strips; }
   drive(p: Ship, ships: Ship[], T: Track, dt: number, inp: ShipInput) {
     this.t += dt;
     if (this.t >= this.next) {
@@ -21,7 +23,10 @@ export class Human {
       const v = Math.max(40, p.speed), s = p.dist, look = 30 + v * 0.45;
       let block = 0;
       for (const o of ships) if (o !== p) { const ds = o.dist - s, dd = o.d - p.d; if (ds > 0 && ds < 50 && Math.abs(dd) < 4.2) block = dd > 0 ? -1 : 1; }
-      const half = T.half(s + look), aim = clamp(T.lineAt(s + look) * 0.55 + this.aimErr + block * 5.5, -half + 5, half - 5);
+      const half = T.half(s + look);
+      let line = T.lineAt(s + look) * 0.55;
+      if (this.strips && p.energy < 75) for (const r of T.recharge) { const q = (((s % T.length) + T.length) % T.length); if (q > r.s0 - 180 && q < r.s1 - 20) line = (r.d0 + r.d1) / 2; }
+      const aim = clamp(line + this.aimErr + block * 5.5, -half + 4, half - 4);
       // People steer to where the ship is going, and ease off as the nose swings.
       const course = Math.atan2(p.w, Math.max(30, p.u)), nose = p.psi;
       const k = T.sample(T.kYaw, s + v * (0.1 + this.delay));

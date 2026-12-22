@@ -35,6 +35,8 @@ export class Stage {
   /** Extra resolution factor driven by the adaptive scaler. */
   adaptive = 1;
   time = 0;
+  /** Exhaust burst on the player's ship when boost lights, 0..1. */
+  flash = 0;
   readonly sparks = new Sparks();
   private readonly plumes = new Plumes();
   private readonly glow = new Underglow();
@@ -162,7 +164,8 @@ export class Stage {
     if (o.mode === 'chase' && this.rig.view === 'nose') this.views[0].group.visible = false;
     this.camera.updateMatrixWorld(true);
 
-    this.plumes.update(world, this.views, this.throttle);
+    this.plumes.update(world, this.views, this.throttle, this.flash);
+    this.flash *= Math.exp(-9 * dt);
     this.trails!.update(world, this.views, this.time);
     this.glow.update(world, this.views, this.poses);
     this.sparks.update(dt);

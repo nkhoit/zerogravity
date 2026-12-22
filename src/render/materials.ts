@@ -180,13 +180,14 @@ export function screenBasic(atlas: THREE.Texture): THREE.MeshBasicMaterial {
   return patch(m, {
     key: 'screen',
     uniforms: { tAds: { value: atlas } },
-    vPars: 'varying vec2 vF; varying float vSeed;',
+    // Flat: an interpolated seed differs in its last bits per pixel, and the hash turns that into noise.
+    vPars: 'varying vec2 vF; flat varying float vSeed;',
     vMain: /* glsl */ `vF = uv; { vec4 o = vec4(0.0,0.0,0.0,1.0);
       #ifdef USE_BATCHING
         o = batchingMatrix * o;
       #endif
       vSeed = floor(o.x*0.13) + floor(o.z*0.17); }`,
-    fPars: 'uniform sampler2D tAds; varying vec2 vF; varying float vSeed;',
+    fPars: 'uniform sampler2D tAds; varying vec2 vF; flat varying float vSeed;',
     final: /* glsl */ `
       float slot = uTime * 0.16 + zgHash1(vSeed) * 8.0; float id = mod(floor(slot) + floor(zgHash1(vSeed + 2.0) * 8.0), 8.0);
       float tr = smoothstep(0.93, 1.0, fract(slot)); float nx = mod(id + 1.0, 8.0);

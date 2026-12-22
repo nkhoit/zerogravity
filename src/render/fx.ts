@@ -71,12 +71,12 @@ export class Plumes {
     this.flares.renderOrder = 31;
   }
 
-  update(world: World, views: ShipView[], throttle: number[]) {
+  update(world: World, views: ShipView[], throttle: number[], flash: number) {
     let n = 0, k = 0;
     for (let i = 0; i < views.length; i++) {
       const v = views[i], ship = world.ships[i];
       if (!v.group.visible || ship.wreckT > 0) continue;
-      const b = ship.boostLevel, t = throttle[i];
+      const b = ship.boostLevel + (i === 0 ? flash * 0.9 : 0), t = throttle[i];
       for (const z of v.nozzles) {
         for (let layer = 0; layer < 2; layer++) {
           const inner = layer === 1;
@@ -300,7 +300,7 @@ export class Streaks {
       vertexShader: /* glsl */ `attribute vec4 iSeed; uniform float uDist; uniform float uLen; uniform float uAlpha; uniform mat4 uFrame; varying vec2 vU; varying float vA;
         void main(){ vU = uv*2.0-1.0; float z = mod(iSeed.z - uDist*(0.85+0.3*iSeed.w), 130.0) - 12.0;
           vec4 a = viewMatrix*uFrame*vec4(iSeed.xy, -z, 1.0), b = viewMatrix*uFrame*vec4(iSeed.xy, -z - uLen*(0.6+iSeed.w), 1.0);
-          vec4 c = mix(a, b, uv.y); vec3 s = normalize(cross(normalize(b.xyz-a.xyz), normalize(-c.xyz))); c.xyz += s*position.x*0.022;
+          vec4 c = mix(a, b, uv.y); vec3 s = normalize(cross(normalize(b.xyz-a.xyz), normalize(-c.xyz))); c.xyz += s*position.x*0.034;
           vA = uAlpha*smoothstep(118.0, 50.0, z)*smoothstep(-10.0, 6.0, z)*(0.3+0.7*iSeed.w); gl_Position = projectionMatrix*c; }`,
       fragmentShader: 'varying vec2 vU; varying float vA; void main(){ gl_FragColor = vec4(vec3(1.0,0.93,0.84)*max(1.0-vU.x*vU.x, 0.0)*max(1.0-vU.y*vU.y, 0.0)*vA, 1.0); }',
     }), STREAKS);
@@ -315,7 +315,7 @@ export class Streaks {
     this.u.uFrame.value.set(f.rx, f.ux, -f.tx, f.px, f.ry, f.uy, -f.ty, f.py, f.rz, f.uz, -f.tz, f.pz, 0, 0, 0, 1);
     this.u.uDist.value = mod(dist, 130 * 2000);
     this.u.uLen.value = 1 + speed * 0.022 + boost * 6;
-    this.u.uAlpha.value = Math.max(0, (speed - 100) / 100) * 0.16 + boost * 0.55;
+    this.u.uAlpha.value = Math.max(0, (speed - 100) / 100) * 0.18 + boost * 0.9;
     this.mesh.visible = this.u.uAlpha.value > 0.01;
   }
 }

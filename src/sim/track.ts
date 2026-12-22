@@ -30,7 +30,7 @@ const SECTIONS: Section[] = [
   { name: 'shore', len: 280, half: 16 },
   { name: 'loop', len: 720, half: 15, loop: true },
   { name: 'runout', len: 230, half: 16 },
-  { name: 'hairpin', len: 590, yaw: 120, pitch: 2.5, bank: 38, half: 18 },
+  { name: 'hairpin', len: 460, yaw: 120, pitch: 2.5, bank: 38, half: 18 },
   { name: 'approach', len: 260, pitch: 3, half: 15 },
   { name: 'corkscrew', len: 600, pitch: 3, half: 14.5, roll: -360 },
   { name: 'spire', len: 440, yaw: -76, pitch: 0, bank: -30, half: 15 },
@@ -235,7 +235,7 @@ export class Track {
     const pad = (s: number, d: number): Pad => ({ s, d, len: 14, half: 3.4 });
     this.pads = [
       pad(at('start', 0.7), 0),
-      pad(at('link', 0.35), 7), pad(at('link', 0.35) + 70, 7),
+      pad(at('link', 0.3), 7),
       pad(at('climb', 0.25), -5),
       pad(at('shore', 0.55), 0), pad(at('shore', 0.55) + 60, 0),
       pad(at('runout', 0.45), -8),

@@ -3,6 +3,9 @@ import type { Ship, ShipInput } from './ship.ts';
 import { AIR_YAW, SHIP_HALF_WIDTH } from './ship.ts';
 import type { Track } from './track.ts';
 
+/** Seconds after GO before boost works, so the grid sorts itself out by driving. */
+export const BOOST_LOCK = 4;
+
 export interface Personality {
   /** 0..1 how close to the limit this pilot corners and how clean the line is. */
   skill: number;
@@ -32,7 +35,7 @@ export class Pilot {
     this.rng = rng;
     this.phase = rng() * 6.28;
     this.offset = p.bias;
-    this.boostWait = 4 + rng() * 6;
+    this.boostWait = BOOST_LOCK + rng() * 1.6;
   }
 
   drive(ship: Ship, ships: Ship[], track: Track, dt: number, out: ShipInput) {
