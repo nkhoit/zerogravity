@@ -122,7 +122,7 @@ export class Game {
     const stats = s.stats || this.forceStats;
     if (stats) this.stats ??= new Stats(() => {
       const { stage: st } = this;
-      return [`${st.post.hdr.width}x${st.post.hdr.height} rendered (${Math.round(st.adaptive * 100)}%)  ${st.qualityName}  ${(st.renderer.info.render.triangles / 1e6).toFixed(1)}M tris`, `${st.gpu}  sound ${this.audio.status}`];
+      return [`${st.post.hdr.width}x${st.post.hdr.height} (${Math.round(st.adaptive * 100)}%)  ${st.qualityName}  ${(st.renderer.info.render.triangles / 1e6).toFixed(1)}M tris`, `${st.gpu}  sound ${this.audio.status}`];
     });
     this.stats?.show(stats);
   }
@@ -254,7 +254,7 @@ export class Game {
     this.adapt(dt * 1000);
     const t0 = performance.now();
     this.frame(dt);
-    this.stats?.frame(dt * 1000, performance.now() - t0, this.state === 'race' && !this.paused && this.world.time > 0 ? this.world.time : null);
+    this.stats?.frame(dt * 1000, performance.now() - t0, this.state === 'race' && !this.paused && this.world.time > 0 && !this.world.player.finished ? this.world.time : null, this.state !== 'title' && this.state !== 'garage');
   };
 
   /** Takes a tenth of a second, so it runs where nobody notices: before the grid shots and on resuming. */

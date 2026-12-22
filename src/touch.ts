@@ -132,7 +132,12 @@ export class TouchPad {
       const dx = lead.clientX - this.origin;
       if (Math.abs(dx) > THROW) { this.origin = lead.clientX - Math.sign(dx) * THROW; this.place(this.origin, this.originY); }
       this.steer = steerFor(lead.clientX - this.origin);
-    } else this.steer = 0;
+    } else if (this.steer || this.stick.style.length) {
+      this.steer = 0;
+      // Back to its corner, off the road.
+      this.stick.style.removeProperty('--x');
+      this.stick.style.removeProperty('--y');
+    }
     this.thumb = lead ? lead.clientX - this.origin : 0;
     for (const p of PADS) this.press(p, now.has(p));
     this.draw();

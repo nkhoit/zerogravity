@@ -297,4 +297,5 @@ h2 { font-size: calc(var(--u) * 6.2); line-height: 0.95; font-weight: 800; font-
 }
 @media (orientation: portrait) { .mobile .rotate { display: grid; } }
 
-.stats-box { left: 50%; top: calc(var(--st) + 44px); transform: translateX(-50%); font: 11px/1.35 ui-monospace, Consolas, monospace; color: #d9ffe9; background: rgba(8, 10, 14, 0.62); padding: 3px 8px; white-space: pre; pointer-events: none; z-index: 4; }
+.stats-box { right: calc(var(--sr) + 6px); top: calc(var(--st) + 6px); font: 11px/1.35 ui-monospace, Consolas, monospace; color: #d9ffe9; background: rgba(8, 10, 14, 0.62); padding: 3px 8px; white-space: pre; pointer-events: none; z-index: 4; }
+.stats-box.brief-line { right: auto; left: 50%; top: var(--st); transform: translateX(-50%); font-size: 10px; line-height: 1.2; padding: 0 6px; }

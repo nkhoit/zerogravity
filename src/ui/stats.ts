@@ -21,8 +21,8 @@ export class Stats {
 
   show(on: boolean) { this.el.style.display = on ? '' : 'none'; }
 
-  /** `time` is the race clock while a race is being driven, otherwise null. */
-  frame(ms: number, cpu: number, time: number | null) {
+  /** `time` is the race clock while a race is being driven, otherwise null. `brief` keeps it to one line, off the road and the menus. */
+  frame(ms: number, cpu: number, time: number | null, brief: boolean) {
     if (time !== null) {
       if (time < this.at) this.race = [];
       this.at = time;
@@ -35,6 +35,8 @@ export class Stats {
     const now = this.sum(this.recent), all = this.race.length > 60 ? this.sum(this.race) : '';
     this.recent.length = 0;
     const s = getComputedStyle(this.insets), safe = [s.paddingTop, s.paddingRight, s.paddingBottom, s.paddingLeft].map((v) => Math.round(parseFloat(v)));
+    this.el.classList.toggle('brief-line', brief);
+    if (brief) { this.el.textContent = `${time === null && all ? `race ${all}` : now}  ${this.facts()[0]}`; return; }
     this.el.textContent = [`${now}  script ${this.cpu.toFixed(1)} ms`, ...this.facts(),
       `screen ${innerWidth}x${innerHeight} @${devicePixelRatio}  safe ${safe.join('/')}  ${STANDALONE ? 'home screen' : 'browser tab'}`,
       ...(all ? [`race so far ${all}`] : [])].join('\n');

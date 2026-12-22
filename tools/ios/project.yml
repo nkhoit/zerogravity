@@ -15,7 +15,8 @@ targets:
   SafariTests:
     type: bundle.ui-testing
     platform: iOS
-    sources: [SafariTests.swift]
+    sources: [SafariTests.swift, TwoFingers.h, TwoFingers.m]
+    settings: { SWIFT_OBJC_BRIDGING_HEADER: TwoFingers.h }
     dependencies: [{ target: Host }]
     info: { path: build/Tests.plist }
 schemes:

@@ -87,7 +87,7 @@ enum Wire {
         check("one tap starts the sound", until("__zg.game.audio.status === 'running'", 15), js("__zg.game.audio.status"))
         let c0 = Double(js("String(__zg.game.audio.mix.ctx.currentTime)")) ?? 0; wait(1)
         let c1 = Double(js("String(__zg.game.audio.mix.ctx.currentTime)")) ?? 0
-        check("the audio clock runs", c1 > c0 + 0.3, "\(c0) to \(c1)")
+        check("the audio clock runs", c1 > c0 + 0.3, "\(c0) to \(c1), session \(js("String(navigator.audioSession?.type)"))")
 
         tap("[data-a=settings]"); wait(1); shot("03-settings")
         check("settings open", js("String(!!document.querySelector('.sheet'))") == "true")
@@ -110,8 +110,18 @@ enum Wire {
         check("a sliding thumb steers", (Double(js("String(__peak)")) ?? 0) > 0.7, js("String(__peak)"))
         for p in ["boost", "airL", "airR", "brake"] { center(".pad .\(p)")?.press(forDuration: 0.3) }
         wait(0.3); check("every button answers", js("Object.keys(__pads).sort().join()") == "airL,airR,boost,brake", js("Object.keys(__pads).join()"))
-        safari.webViews.firstMatch.pinch(withScale: 0.4, velocity: -1); wait(0.3)
-        log("two fingers: most at once \(js("String(Math.max(...__touches.map((t) => t.n)))")), steering with a button held \(js("String(__both)"))")
+        if let c = js("(() => { const b = document.querySelector('.pad .boost').getBoundingClientRect(); return `${b.left + b.width / 2},${b.top + b.height / 2}`; })()").split(separator: ",").compactMap({ Double($0) }) as [Double]?, c.count == 2 {
+            let p = { (x: Double, y: Double) in CGPoint(x: x + self.origin.dx, y: y + self.origin.dy) }
+            // Device landscape left is interface landscape right, which is 3.
+            for orientation in [3, 4, 1] {
+                js("window.__touches = []; window.__both = false; window.__after = null; clearInterval(window.__watch); window.__watch = setInterval(() => { const t = __zg.game.input.touch; if (t.held.boost && Math.abs(t.steer) > 0.5) __both = true; else if (__both && window.__after === null) __after = t.steer; }, 8); 0")
+                let sent = twoFingers(p(150, 250), p(196, 250), p(c[0], c[1]), orientation); wait(0.5)
+                log("two fingers, orientation \(orientation): \(sent), most at once \(js("String(Math.max(0, ...__touches.map((t) => t.n)))")), first at \(js("String(__touches[0]?.at)"))")
+                if js("String(__both)") == "true" { break }
+            }
+        }
+        check("boost works while steering", js("String(__both)") == "true")
+        check("lifting one finger keeps the other steering", (Double(js("String(Math.abs(__after ?? 0))")) ?? 0) > 0.5, js("String(__after)"))
         at(400, 150).doubleTap(); wait(0.6)
         check("no zoom, no scroll", js("String(visualViewport.scale === 1 && scrollX === 0 && scrollY === 0)") == "true", js(state))
         at(120, 250).press(forDuration: 1.4); wait(0.3); shot("08-long-press")
