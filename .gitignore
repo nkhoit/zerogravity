@@ -3,3 +3,7 @@ dist/
 *.blend1
 __pycache__/
 art/audio/takes/
+dist-next/
+out-tmp/
+tools/ios/build/
+*.xcodeproj/

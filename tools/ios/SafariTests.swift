@@ -1,0 +1,138 @@
+import Network
+import XCTest
+
+/// Plain HTTP over a socket, because the test runner may not be allowed to load http:// addresses.
+enum Wire {
+    final class Reply: @unchecked Sendable {
+        var data = Data(); let done = DispatchSemaphore(value: 0)
+        func read(_ c: NWConnection) {
+            c.receive(minimumIncompleteLength: 1, maximumLength: 1 << 20) { d, _, end, error in
+                if let d { self.data.append(d) }
+                if end || error != nil { self.done.signal() } else { self.read(c) }
+            }
+        }
+    }
+    static func post(_ path: String, _ body: Data, _ timeout: TimeInterval) -> String {
+        let c = NWConnection(host: "127.0.0.1", port: 4173, using: .tcp), reply = Reply()
+        c.start(queue: .global())
+        c.send(content: Data("POST \(path) HTTP/1.1\r\nHost: localhost\r\nContent-Length: \(body.count)\r\nConnection: close\r\n\r\n".utf8) + body, completion: .contentProcessed { _ in })
+        reply.read(c)
+        _ = reply.done.wait(timeout: .now() + timeout); c.cancel()
+        guard let head = reply.data.range(of: Data("\r\n\r\n".utf8)) else { return "no answer" }
+        return String(decoding: reply.data[head.upperBound...], as: UTF8.self)
+    }
+}
+
+/// Plays the game in Mobile Safari with system touches. The page answers questions through tools/ios/server.mjs.
+@MainActor final class SafariTests: XCTestCase {
+    lazy var safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+    /// Where the page's (0, 0) sits on screen, measured with a real tap.
+    var origin = CGVector.zero
+
+    @discardableResult func send(_ path: String, _ body: Data, _ timeout: TimeInterval = 40) -> String { Wire.post(path, body, timeout) }
+    @discardableResult func js(_ code: String) -> String { send("/__eval", Data(code.utf8)) }
+    func log(_ s: String) { send("/__log", Data("TEST \(s)".utf8)) }
+    func shot(_ name: String) { send("/__shot/\(name)", XCUIScreen.main.screenshot().pngRepresentation) }
+    func check(_ name: String, _ ok: Bool, _ info: String = "") { log("\(ok ? "ok  " : "FAIL") \(name)\(info.isEmpty ? "" : "  (\(info))")"); XCTAssert(ok, "\(name) \(info)") }
+    func wait(_ s: Double) { Thread.sleep(forTimeInterval: s) }
+    func until(_ code: String, _ seconds: Double) -> Bool {
+        let end = Date().addingTimeInterval(seconds)
+        while Date() < end { if js(code) == "true" { return true }; wait(0.4) }
+        return false
+    }
+    func at(_ x: Double, _ y: Double) -> XCUICoordinate {
+        safari.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x + origin.dx, dy: y + origin.dy))
+    }
+    func center(_ selector: String) -> XCUICoordinate? {
+        let p = js("(() => { const e = document.querySelector('\(selector)'); if (!e) return ''; const b = e.getBoundingClientRect(); return `${b.left + b.width / 2},${b.top + b.height / 2}`; })()").split(separator: ",").compactMap { Double($0) }
+        return p.count == 2 ? at(p[0], p[1]) : nil
+    }
+    func tap(_ selector: String) { if let c = center(selector) { c.tap() } else { check("find \(selector)", false) } }
+    func calibrate() {
+        origin = .zero
+        js("window.__touches = []; 0")
+        let want = CGPoint(x: safari.frame.width * 0.6, y: safari.frame.height * 0.45)
+        at(want.x, want.y).tap(); wait(0.4)
+        let got = js("(() => { const t = window.__touches.find((t) => t.type === 'touchstart'); return t ? t.at : ''; })()").split(separator: ",").compactMap { Double($0) }
+        if got.count == 2 { origin = CGVector(dx: want.x - got[0], dy: want.y - got[1]) }
+        log("page origin on screen \(origin.dx), \(origin.dy); screen \(safari.frame.size)")
+    }
+    let state = "JSON.stringify((() => { const g = __zg.game, a = g.audio; return { state: g.state, paused: g.paused, time: +g.world.time.toFixed(2), kmh: Math.round(g.world.player.speed * 6.1), sound: a.status, clock: +(a.mix?.ctx.currentTime ?? 0).toFixed(2), music: a.voice?.name, mode: g.input.mode, size: [innerWidth, innerHeight], scale: visualViewport.scale, scroll: [scrollX, scrollY] }; })())"
+
+    func testPlay() throws {
+        continueAfterFailure = true
+        safari.launch(); wait(2)
+        XCUIDevice.shared.orientation = .portrait
+        // A blank page comes first and moves on by itself, so there is something to swipe back to.
+        send("/__open", Data())
+        check("page boots", until("!!window.__zg", 150))
+        shot("01-portrait")
+        check("portrait shows the rotate prompt", js("getComputedStyle(document.querySelector('.rotate')).display") == "grid")
+
+        XCUIDevice.shared.orientation = .landscapeLeft; wait(3)
+        shot("02-title")
+        log("facts " + js("JSON.stringify((() => { const gl = __zg.stage.renderer.getContext(), s = getComputedStyle(document.documentElement), i = document.createElement('i'); i.style.cssText = 'position:fixed;padding:var(--st) var(--sr) var(--sb) var(--sl)'; document.body.append(i); const c = getComputedStyle(i), safe = [c.paddingTop, c.paddingRight, c.paddingBottom, c.paddingLeft]; i.remove(); return { ua: navigator.userAgent, webgl: gl.getParameter(gl.VERSION), gpu: __zg.stage.gpu, preset: __zg.quality, target: [__zg.stage.post.hdr.width, __zg.stage.post.hdr.height], glError: gl.getError(), history: history.length, size: [innerWidth, innerHeight], view: [document.getElementById('view').clientWidth, document.getElementById('view').clientHeight], dpr: devicePixelRatio, safe, coarse: matchMedia('(pointer: coarse)').matches, session: navigator.audioSession?.type, secure: isSecureContext }; })())"))
+        log("before touching " + js(state))
+        calibrate(); wait(1.2)
+        log("after one tap " + js(state))
+        check("one tap starts the sound", until("__zg.game.audio.status === 'running'", 15), js("__zg.game.audio.status"))
+        let c0 = Double(js("String(__zg.game.audio.mix.ctx.currentTime)")) ?? 0; wait(1)
+        let c1 = Double(js("String(__zg.game.audio.mix.ctx.currentTime)")) ?? 0
+        check("the audio clock runs", c1 > c0 + 0.3, "\(c0) to \(c1)")
+
+        tap("[data-a=settings]"); wait(1); shot("03-settings")
+        check("settings open", js("String(!!document.querySelector('.sheet'))") == "true")
+        let v0 = js("String(__zg.settings.music)")
+        if let k = center("[data-s=music]") { k.press(forDuration: 0.1, thenDragTo: k.withOffset(CGVector(dx: -40, dy: 0))) }; wait(0.4)
+        log("music slider \(v0) to \(js("String(__zg.settings.music)"))")
+        at(560, 210).press(forDuration: 0.05, thenDragTo: at(560, 60)); wait(1)
+        log("sheet scrolled to \(js("String(document.querySelector('.sheet').scrollTop)"))"); shot("04-settings-scrolled")
+        tap("[data-a=close]"); wait(0.6)
+        tap("[data-a=garage]"); wait(1.2); shot("05-garage")
+        check("garage opens", js("__zg.game.state") == "garage")
+        tap("[data-h=solstice]"); wait(1); check("machine picked", js("__zg.game.world.player.spec.hull") == "solstice"); tap("[data-h=lance]"); wait(0.5)
+        tap("[data-a=race]"); wait(1.5); shot("06-intro")
+        tap(".pad .halt")
+        check("race starts", until("__zg.game.state === 'race'", 20))
+        check("green light", until("__zg.game.world.time > 0.5", 90)); shot("07-race")
+
+        js("window.__touches = []; window.__peak = 0; window.__both = false; window.__pads = {}; setInterval(() => { const t = __zg.game.input.touch; __peak = Math.max(__peak, Math.abs(t.steer)); for (const k in t.held) if (t.held[k]) { __pads[k] = 1; if (t.steer) __both = true; } }, 8); 0")
+        at(150, 260).press(forDuration: 0.1, thenDragTo: at(200, 260), withVelocity: 200, thenHoldForDuration: 0.8)
+        check("a sliding thumb steers", (Double(js("String(__peak)")) ?? 0) > 0.7, js("String(__peak)"))
+        for p in ["boost", "airL", "airR", "brake"] { center(".pad .\(p)")?.press(forDuration: 0.3) }
+        wait(0.3); check("every button answers", js("Object.keys(__pads).sort().join()") == "airL,airR,boost,brake", js("Object.keys(__pads).join()"))
+        safari.webViews.firstMatch.pinch(withScale: 0.4, velocity: -1); wait(0.3)
+        log("two fingers: most at once \(js("String(Math.max(...__touches.map((t) => t.n)))")), steering with a button held \(js("String(__both)"))")
+        at(400, 150).doubleTap(); wait(0.6)
+        check("no zoom, no scroll", js("String(visualViewport.scale === 1 && scrollX === 0 && scrollY === 0)") == "true", js(state))
+        at(120, 250).press(forDuration: 1.4); wait(0.3); shot("08-long-press")
+        let loads = js("String(window.__loads)")
+        safari.coordinate(withNormalizedOffset: CGVector(dx: 0.001, dy: 0.6)).press(forDuration: 0.02, thenDragTo: at(420, 240)); wait(2)
+        check("no swipe back", js("String(!!window.__zg && location.pathname === '/')") == "true" && js("String(window.__loads)") == loads)
+        shot("09-race-later"); log("racing " + js(state))
+        log("fps " + js("(document.querySelector('.stats-box')?.textContent ?? '').replaceAll('\\n', ' | ')"))
+
+        tap(".pad .halt"); wait(0.8); shot("10-paused")
+        check("pause button", js("String(__zg.game.paused)") == "true")
+        tap("[data-a=resume]"); wait(0.6); check("resume", js("String(__zg.game.paused)") == "false")
+        XCUIDevice.shared.press(.home); wait(4); safari.activate(); wait(2.5)
+        shot("11-back-from-home"); log("back from the home screen " + js(state))
+        check("leaving the app pauses", js("String(__zg.game.paused)") == "true")
+        tap("[data-a=resume]"); wait(2)
+        let d0 = Double(js("String(__zg.game.audio.mix.ctx.currentTime)")) ?? 0; wait(1)
+        let d1 = Double(js("String(__zg.game.audio.mix.ctx.currentTime)")) ?? 0
+        check("sound comes back", d1 > d0 + 0.3, "\(d0) to \(d1), \(js("__zg.game.audio.status"))")
+        XCUIDevice.shared.orientation = .portrait; wait(2); shot("12-turned-upright")
+        check("turning upright pauses", js("String(__zg.game.paused)") == "true")
+        XCUIDevice.shared.orientation = .landscapeRight; wait(2.5); shot("13-other-landscape")
+        log("other way round " + js(state))
+        tap("[data-a=resume]"); wait(0.6)
+
+        // Close to the flag, so the finish and the results are seen in Safari too.
+        js("(() => { const w = __zg.game.world, L = __zg.track.length; for (const s of w.ships) { s.dist += L * 3 - 600; s.lap = 3; s.lapStart = 0; s.lapTimes.push(40, 40); s.savePose(); } __zg.stage.rig.snap(w.player); return 0; })()")
+        check("results appear", until("__zg.game.state === 'results'", 90)); wait(2); shot("14-results")
+        tap("[data-a=restart]"); check("race again", until("__zg.game.state !== 'results'", 10))
+        log("end " + js(state) + " glError " + js("String(__zg.stage.renderer.getContext().getError())"))
+        check("the page never reloaded", js("String(window.__loads)") == "1", js("String(window.__loads)"))
+    }
+}
