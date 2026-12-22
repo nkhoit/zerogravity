@@ -364,6 +364,113 @@ def pylon():
 
 
 # ---------------------------------------------------------------- trackside
+def lin(h):
+    """sRGB hex to the linear RGB that glTF COLOR_0 expects."""
+    c = np.array([int(h[i:i + 2], 16) for i in (0, 2, 4)]) / 255
+    return np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4)
+
+
+TEAMS = [lin(h) for h in ("D8432A", "17878A", "E09B2A", "1E3260", "EADFC6")]     # vermilion teal amber navy cream
+MUTED = [lin(h) for h in ("5C6672", "3B4048", "8A8578", "B9AF9C", "4F6275", "6E7560", "7A4B48", "C9C4BA", "2E3A4C", "96826A", "55504E", "A3A9AE")]
+SKIN = [lin(h) for h in ("F0C8A4", "E0AC82", "C68A5E", "A06A44", "754A30", "50321F")]
+HAIR = [lin(h) for h in ("1B1614", "2E211A", "4A3323", "7A5A35", "B08C54", "8C8A88")]
+LEGS = [lin(h) for h in ("2B3850", "24262B", "44566E", "8B7D64", "3C3A3A")]
+
+
+def person(g, o, fwd, rng, shirt, standing, cheer, near):
+    """One spectator, 24 to 40 triangles. o: floor point under the hips, fwd: unit facing vector."""
+    f = np.array([fwd[0], fwd[1], 0.0])
+    r = np.array([f[1], -f[0], 0.0])
+    s = rng.uniform(.93, 1.10)
+    lean = rng.uniform(-.03, .13)
+    skin, hair, legs = SKIN[rng.choice(6, p=(.2, .24, .2, .15, .12, .09))], HAIR[rng.integers(6)], LEGS[rng.integers(5)]
+    if rng.random() < .28:
+        hair = shirt if rng.random() < .6 else TEAMS[rng.integers(5)]      # caps
+    wide = rng.uniform(.92, 1.12)
+
+    def P(x, y, z):       # x to the right, y forward, z up, metres before scaling
+        return o + (r * x * wide + f * (y + lean * z) + [0, 0, z]) * s
+
+    def part(V, F, cols, soft=None, inside=None):
+        n = len(g.f)
+        if soft:
+            g.soft.append((g.n, len(V), np.asarray(soft[0]), soft[1] * s))
+        g.add(V, F, ["Crowd"] * len(F), [[(0, 0)] * len(q) for q in F], inside)
+        g.tint.update({n + i: c for i, c in enumerate(cols)})
+
+    def ring(w, d, z, y=0.0):
+        return [P(-w, y - d, z), P(w, y - d, z), P(w, y + d, z), P(-w, y + d, z)]
+
+    def wrap(a, b):
+        return [[a + i, a + (i + 1) % 4, b + (i + 1) % 4, b + i] for i in range(4)]
+    hip = .86 if standing else .44
+    # Rounded torso: waist, chest, neck. Standing figures get legs.
+    V = ring(.17, .11, hip) + ring(.235, .135, hip + .40) + ring(.065, .06, hip + .56)
+    part(V, wrap(0, 4) + wrap(4, 8), [shirt] * 8, (P(0, 0, hip + .24), .34))
+    if standing:
+        part(ring(.12, .08, 0) + ring(.17, .115, hip + .02), wrap(0, 4), [legs] * 4, (P(0, 0, .5), .5))
+    elif near:
+        k = [P(-.16, .06, .60), P(.16, .06, .60), P(.17, .50, .52), P(-.17, .50, .52), P(-.14, .52, .04), P(.14, .52, .04)]
+        part(k, [[0, 1, 2, 3], [3, 2, 5, 4]], [legs] * 2, inside=P(0, .1, .1))
+    # Head: face below, hair or cap above and behind.
+    m = 5 if near else 4
+    t = np.arange(m) / m * TAU + math.pi / 2 + (0 if m == 5 else math.pi / 4)
+    z = hip + .70
+    V = [P(.105 * math.cos(q), .02 + .12 * math.sin(q), z + .03) for q in t] + [P(0, .025, z - .15), P(0, -.01, z + .15)]
+    F = [[i, (i + 1) % m, m] for i in range(m)] + [[i, (i + 1) % m, m + 1] for i in range(m)]
+    part(V, F, [skin] * m + [hair] * m, (P(0, .01, z), .14))
+    if cheer:
+        both = rng.random() < .7
+        for q in (-1, 1):
+            up = both or q > 0
+            tip = P(q * rng.uniform(.20, .36), rng.uniform(.02, .22), hip + rng.uniform(.88, 1.05)) if up else P(q * .24, .24, hip + .12)
+            V = [P(q * .15, .06, hip + .44), P(q * .25, .05, hip + .34), P(q * .20, -.08, hip + .40), tip]
+            part(V, [[0, 1, 3], [1, 2, 3], [2, 0, 3]], [shirt if rng.random() < .4 else skin] * 3)
+
+
+def seats(g, rng, W, R, half, rows, vom, budget):
+    """Bench rows split by aisles, then spectators in supporter clusters until the triangle budget is spent."""
+    edges = np.linspace(-half, half, 11)
+    aisle = .65 / R
+    for i, (d, z, tier) in enumerate(rows):
+        for k in range(10):
+            a0, a1 = edges[k] + aisle, edges[k + 1] - aisle
+            q = [(d + .56, z + .30), (d + .52, z + .42), (d + .93, z + .40), (d + 1.02, z + .80), (d + 1.07, z + .80), (d + 1.05, z + .30)]
+            m = "Graphite" if (k + i // 3) % 3 == 0 else "White"
+            g.loft([[W(x, a, zz) for x, zz in q] for a in (a0, a1)], lambda i_, j, m=m: m if j < 4 else None)
+    # Supporter blocks: (angle, row, radius in metres, team).
+    blocks = [(rng.uniform(-half, half) * R, rng.uniform(0, len(rows)), rng.uniform(4.5, 9.5), t % 5) for t in range(15)]
+    seat = []
+    for i, (d, z, tier) in enumerate(rows):
+        for k in range(10):
+            a, end = edges[k] + aisle + .32 / R, edges[k + 1] - aisle - .28 / R
+            while a < end:
+                hidden = tier == 0 and any(abs(d + .7 - 5.6) < 2.1 and abs(a - v) * R < 1.75 for v in vom)
+                if not hidden:
+                    x = a * R
+                    pull = [(math.exp(-(((x - bx) / br) ** 2 + ((i - bi) * 1.25 / br) ** 2) * 1.4), t) for bx, bi, br, t in blocks]
+                    w, team = max(pull)
+                    # Friends arrive in groups: a slow wave along each row opens gaps between them.
+                    wave = .5 + .5 * math.sin(x * 1.9 + 7.3 * i + 1.6 * math.sin(x * .53 + i))
+                    seat.append((.55 * rng.random() + .30 * wave + .55 * w + (.10 if tier == 0 else 0), len(seat), d, z, tier, a, w, team))
+                a += .64 / R
+    count, start = 0, sum(len(f) - 2 for f in g.f)
+    used = start
+    for score, _, d, z, tier, a, w, team in sorted(seat, reverse=True):
+        standing = rng.random() < .16 + .22 * w
+        cheer = rng.random() < .10 + .30 * w
+        cost = (24 if tier else 26) + (8 if standing else 0 if tier else 4) + (6 if cheer else 0)
+        if used + cost > budget:
+            break
+        used += cost; count += 1
+        shirt = TEAMS[team] if rng.random() < min(.9, 1.15 * w) else (MUTED[rng.integers(12)] if rng.random() < .9 else TEAMS[rng.integers(5)])
+        shirt = np.clip(shirt * rng.uniform(.82, 1.14), 0, .9)
+        yaw = a + math.pi + rng.normal(0, .28)
+        o = np.array(W(d + (.40 if standing else .72), a + rng.normal(0, .03) / R, z))
+        person(g, o, (math.cos(yaw), math.sin(yaw)), rng, shirt, standing, cheer, tier == 0)
+    print(f"[kit]   grandstand: {count} spectators in {len(seat)} seats, {used - start} crowd tris, {start} structure tris")
+
+
 def grandstand():
     g = Geo()
     rng = np.random.default_rng(44)
@@ -380,8 +487,8 @@ def grandstand():
     # Lower bowl.
     q, d, z = [(0, 0), (0, 1.5)], .5, 1.5
     q.append((d, z))
-    for r in range(11):
-        z += .52; q.append((d, z)); rows.append((d + .2, z, .95)); d += .95; q.append((d, z))
+    for r in range(9):
+        z += .6355; q.append((d, z)); rows.append((d, z, 0)); d += 1.161; q.append((d, z))
     q += [(d, 0)]
     strip(q, lambda i, j: "White" if j == 0 else ("Metal" if j == 1 else "Concrete"), caps="White")
     strip([(-.06, .55), (-.06, .8), (.02, .8), (.02, .55)], "LightCool")
@@ -395,10 +502,10 @@ def grandstand():
     # Upper bowl, sculpted white belly.
     d, z = dl - 2.4, zl + 4.4
     q = [(dl + 7.5, zl + 2.2), (dl + 2, zl + 2.9), (dl - 1.4, zl + 3.6), (d - .5, z - .3), (d - .6, z + .9), (d - .3, z + .9), (d - .3, z)]
-    for r in range(11):
-        z += .68; q.append((d, z)); rows.append((d + .2, z, .9)); d += .9; q.append((d, z))
+    for r in range(9):
+        z += .831; q.append((d, z)); rows.append((d, z, 1)); d += 1.1; q.append((d, z))
     q += [(d + .4, z + 1.6), (d + .8, z + 1.6), (d + 1.6, z - 3), (dl + 9.4, zl + 1)]
-    strip(q, lambda i, j: "White" if j < 6 or j > 28 else "Concrete", caps="White")
+    strip(q, lambda i, j: "White" if j < 6 or j > 24 else "Concrete", caps="White")
     strip([(dl - 3.06, zl + 4.5), (dl - 3.06, zl + 4.75), (dl - 2.9, zl + 4.75), (dl - 2.9, zl + 4.5)], "LightAccent")
     du, zu = d, z
     # Hull and legs: carries the stand over open water, legs are clipped by the sea.
@@ -433,29 +540,13 @@ def grandstand():
     for t in (3, 5):
         dd, zz = bot[t]
         strip([(dd - .15, zz - .16), (dd + .15, zz - .16), (dd + .15, zz - .02), (dd - .15, zz - .02)], "LightWarm", dz=droop)
-    # Crowd.
-    mats = ["White", "Graphite", "Metal", "Concrete", "Graphite", "White", "LightAccent", "LightWarm", "Screen"]
-    pr = np.array([.22, .22, .13, .16, .13, .12, .010, .008, .004]); pr /= pr.sum()
-    for d, z, _ in rows:
-        a = -half + .006
-        while a < half - .008:
-            w = rng.choice([.5, .55, .6, 1.15, 1.7]) * rng.uniform(.9, 1.1)
-            if rng.random() < .82:
-                h = rng.uniform(.62, .86) if rng.random() < .75 else rng.uniform(1.1, 1.5)
-                m = rng.choice(mats, p=pr)
-                if m in ("LightAccent", "LightWarm", "Screen"):
-                    w, h = .5, .7
-                a1 = a + w * .86 / R
-                o = rng.uniform(0, .12)
-                q = [(d + o, z), (d + o + .06, z + h), (d + o + .36, z + h), (d + o + .36, z)]
-                g.loft([[W(x, aa, zz) for x, zz in q] for aa in (a, a1)], lambda i, j, m=m: None if j in (2, 3) else str(m), caps=str(m))
-            a += w * 1.12 / R
-        # Aisles would vanish at speed; vomitories read better.
-    for a in (-half * .62, -half * .2, half * .2, half * .62):
+    vom = (-half * .6, -half * .2, half * .2, half * .6)
+    seats(g, rng, W, R, half, rows, vom, budget=44200)
+    for a in vom:      # vomitories
         c = W(5.6, a, 4.3)
         g.box(c, (3.0, 2.6, 2.6), "White", ch=.3, M=None)
         g.box((c[0] - 1.52, c[1], c[2] - .1), (.08, 1.7, 1.9), "LightWarm")
-    finish("grandstand", g, ao=4, rays=48)
+    finish("grandstand", g, ao=3, rays=64)
 
 
 def billboard():

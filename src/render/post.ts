@@ -66,7 +66,7 @@ void main(){
   vec3 c = vec3(texture2D(tColor, vUv - q*ca).r, texture2D(tColor, vUv).g, texture2D(tColor, vUv + q*ca).b);
   vec3 bl = texture2D(tBloom, vUv).rgb;
   c = mix(c, bl, 0.075 + 0.03*uBoost) + max(bl - 1.6, 0.0)*0.05;
-  c += texture2D(tRays, vUv).rgb*vec3(1.0,0.78,0.55)*0.42;
+  c += texture2D(tRays, vUv).rgb*vec3(1.0,0.78,0.55)*0.26;
   c *= uExposure;
   float lum = dot(c, vec3(0.2126,0.7152,0.0722));
   c = max(mix(vec3(lum), c, uSat), 0.0);
@@ -206,7 +206,7 @@ export class Post {
 
     const c = u('comp');
     c.tColor.value = src; c.tBloom.value = this.up[0].texture; c.tRays.value = this.rayRT.texture;
-    c.uExposure.value = this.exposure; c.uBoost.value = p.boost; c.uTime.value = p.time % 10; c.uHurt.value = p.hurt; c.uFade.value = p.fade;
+    c.uExposure.value = this.exposure * (1 - 0.34 * THREE.MathUtils.smoothstep(facing, 0.45, 0.98)); c.uBoost.value = p.boost; c.uTime.value = p.time % 10; c.uHurt.value = p.hurt; c.uFade.value = p.fade;
     this.pass(this.m.comp, this.ldr);
     u('fxaa').tColor.value = this.ldr.texture; u('fxaa').uTexel.value.set(1 / this.ldr.width, 1 / this.ldr.height);
     this.pass(this.m.fxaa, null);

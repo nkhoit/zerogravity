@@ -90,7 +90,7 @@ for m in bpy.data.materials:
     mix.inputs[0].default_value = 1
     base = tuple(b.inputs["Base Color"].default_value) if not b.inputs["Base Color"].links else (.5, .5, .5, 1)
     name = m.name.split(".")[0]
-    cols = {"White": (.86, .85, .82, 1), "Graphite": (.055, .06, .07, 1), "Rock": (.46, .42, .36, 1), "Foliage": (.10, .17, .05, 1), "Concrete": (.5, .48, .45, 1), "Metal": (.55, .56, .58, 1)}
+    cols = {"White": (.86, .85, .82, 1), "Graphite": (.055, .06, .07, 1), "Rock": (.46, .42, .36, 1), "Foliage": (.10, .17, .05, 1), "Concrete": (.5, .48, .45, 1), "Metal": (.55, .56, .58, 1), "Crowd": (1, 1, 1, 1)}
     mix.inputs[6].default_value = cols.get(name, base)
     nt.links.new(at.outputs[0], mix.inputs[7])
     if name in cols:
@@ -208,7 +208,7 @@ def city(H):
 for s in shots:
     clear()
     ground.hide_render = True; sea.hide_render = False
-    if s in ("composed", "drive", "side", "tunnelin", "aerial"):
+    if s in ("composed", "drive", "side", "tunnelin", "aerial", "stands", "standsclose"):
         H = 70
         track(-40, 60, H)
         city(H)
@@ -223,6 +223,10 @@ for s in shots:
             for i in range(6):
                 put("tunnel", (0, -20 + i * 16, H), 0, (1, 1, 1))
             look((-5, -14, H + 3.2), (2, 60, H + 4), 20)
+        elif s == "stands":
+            look((-6, 166, H + 3.2), (29, 184, H + 7), 30)
+        elif s == "standsclose":
+            look((15, 176, H + 3.4), (28, 187, H + 6), 45)
         elif s == "drive":
             look((3, -18, H + 3.0), (-1, 80, H + 6), 20)
         elif s == "side":

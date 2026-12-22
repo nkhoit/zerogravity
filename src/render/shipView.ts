@@ -79,7 +79,7 @@ export class ShipView {
       vPars: 'varying vec2 vLuv;', vMain: 'vLuv = vec2(uv.x, 1.0 - uv.y);',
     };
     const decal = `{ vec4 lv = texture2D(tLiv, vLuv); vec3 gn = normalize(cross(dFdx(vWp), dFdy(vWp)));
-      diffuseColor.rgb = mix(diffuseColor.rgb, lv.rgb * vColor.rgb, lv.a * smoothstep(0.25, 0.5, abs(dot(normalize((vec4(vNormal,0.0)*viewMatrix).xyz), uShipUp)))); }`;
+      diffuseColor.rgb = mix(diffuseColor.rgb, lv.rgb * vColor.rgb, lv.a * smoothstep(0.55, 0.8, abs(dot(normalize((vec4(vNormal,0.0)*viewMatrix).xyz), uShipUp)))); }`;
     const shipUp = { value: new THREE.Vector3(0, 1, 0) };
     this.up = shipUp.value;
     const paint = (key: string, color: string, dec: boolean) => patch(new THREE.MeshPhysicalMaterial({

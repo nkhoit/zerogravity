@@ -25,6 +25,7 @@ MATERIALS = {
     "Rock": ((0.46, 0.42, 0.36), 0.0, 0.92, 0),
     "Foliage": ((0.10, 0.17, 0.05), 0.0, 0.95, 0),
     "Concrete": ((0.5, 0.48, 0.45), 0.0, 0.8, 0),
+    "Crowd": ((1.0, 1.0, 1.0), 0.0, 0.85, 0),   # hue lives in the vertex colour
 }
 
 
@@ -119,6 +120,7 @@ def at_z(p, z):
 class Geo:
     def __init__(self):
         self.v, self.f, self.m, self.uv = [], [], [], []
+        self.tint = {}      # face index -> linear RGB multiplied into the baked AO
         self.soft = []      # (first vertex, count, centre, radius) of shrubs that want spherical normals
         self.n = 0
 
@@ -239,6 +241,7 @@ class Geo:
         if M is not None:
             V = V @ np.asarray(M).T
         b = self.n
+        self.tint.update({i + len(self.f): c for i, c in other.tint.items()})
         R = np.eye(3) if M is None else np.asarray(M)
         self.soft += [(i + b, k, R @ np.asarray(c) + np.asarray(t, float), r) for i, k, c, r in other.soft]
         self.v.append(V + np.asarray(t, float))
@@ -378,8 +381,8 @@ def finish(name, g, ao=8.0, rays=48, angle=32, per_vertex=False, occluders=(), c
     used = sorted(set(g.m), key=list(MATERIALS).index)
     for m in used:
         me.materials.append(material(m))
-    remap, faces, mats, uvs = {}, [], [], []
-    for f, m, u in zip(g.f, g.m, g.uv):
+    remap, faces, mats, uvs, tint = {}, [], [], [], []
+    for fi, (f, m, u) in enumerate(zip(g.f, g.m, g.uv)):
         # Lofts that pinch to a point leave repeated corners; drop them.
         pts = [tuple(np.round(V[i], 5)) for i in f] if len(f) <= 4 else None
         if pts and len(set(pts)) < len(pts):
@@ -391,6 +394,7 @@ def finish(name, g, ao=8.0, rays=48, angle=32, per_vertex=False, occluders=(), c
         faces.append([remap.setdefault(i, len(remap)) for i in f])
         mats.append(used.index(m))
         uvs.append(u)
+        tint.append(g.tint.get(fi, (1, 1, 1)))
     idx = np.fromiter(remap.keys(), int, len(remap))
     V = V[idx]
     me.from_pydata(V.tolist(), [], faces)
@@ -443,7 +447,8 @@ def finish(name, g, ao=8.0, rays=48, angle=32, per_vertex=False, occluders=(), c
     a = np.clip(a, min(floor, .2), 1)
     col = me.color_attributes.new("Color", "FLOAT_COLOR", "CORNER")
     a = np.round(a * 255) / 255
-    col.data.foreach_set("color", np.column_stack([a, a, a, np.ones_like(a)]).astype(np.float32).ravel())
+    rgb = np.repeat(np.array(tint, np.float32), [len(f) for f in faces], axis=0) * a[:, None]
+    col.data.foreach_set("color", np.column_stack([rgb, np.ones_like(a)]).astype(np.float32).ravel())
     me.color_attributes.active_color = col
     me.color_attributes.render_color_index = 0
     ob = bpy.data.objects.new(name, me)

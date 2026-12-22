@@ -9,14 +9,14 @@ export const HUES = {
 
 /** Per-vertex class carried in aMat: 0 white ceramic, 1 graphite, 2 brushed metal, 3 concrete. */
 const STRUCT_COLOR = /* glsl */ `
-  float mW = 1.0 - step(0.5, vMat), mG = step(0.5, vMat) * (1.0 - step(1.5, vMat)), mM = step(1.5, vMat) * (1.0 - step(2.5, vMat)), mC = step(2.5, vMat);
+  float mW = 1.0 - step(0.5, vMat), mG = step(0.5, vMat) * (1.0 - step(1.5, vMat)), mM = step(1.5, vMat) * (1.0 - step(2.5, vMat)), mC = step(2.5, vMat) * (1.0 - step(3.5, vMat)), mP = step(3.5, vMat);
   vec3 sb = mW * vec3(0.80,0.785,0.75) + mG * vec3(0.035,0.039,0.047) + mM * vec3(0.52,0.53,0.55) + mC * vec3(0.40,0.385,0.36);
   float sn = texture(uNoise, vWp * 0.021).r, sn2 = texture(uNoise, vWp * vec3(0.23, 0.05, 0.23)).a;
   sb *= 0.86 + 0.22 * sn + 0.06 * sn2;
-  diffuseColor.rgb *= sb;
+  diffuseColor.rgb *= mix(sb, vec3(0.85), mP);
 `;
 const STRUCT_SURF = /* glsl */ `
-  roughnessFactor = mW * (0.34 + 0.22 * sn2) + mG * 0.46 + mM * 0.3 + mC * 0.85;
+  roughnessFactor = mW * (0.34 + 0.22 * sn2) + mG * 0.46 + mM * 0.3 + (mC + mP) * 0.85;
   metalnessFactor = mG * 0.35 + mM * 1.0;
 `;
 
@@ -62,8 +62,8 @@ export function facadeMaterial(): THREE.MeshStandardMaterial {
       gGlass = mix(e.x * e.y, 0.72, far);
       vec2 bid = floor(vWp.xz / 260.0);
       float h = zgHash(gCell + bid * 17.0), h2 = zgHash(gCell.yy * 0.37 + bid * 3.1);
-      gLit = mix(step(0.80 - h2 * 0.18, h), 0.24, far) * gGlass;
-      vec3 glassCol = mix(vec3(0.030,0.044,0.055), vec3(0.07,0.10,0.115), h * 0.5);
+      gLit = mix(step(0.94 - h2 * 0.10, h), 0.09, far) * gGlass;
+      vec3 glassCol = mix(vec3(0.018,0.034,0.050), vec3(0.045,0.080,0.105), h * 0.5);
       diffuseColor.rgb *= mix(vec3(0.30,0.30,0.30), glassCol, gGlass);`,
     surface: 'roughnessFactor = mix(0.42, 0.07 + 0.10 * far, gGlass); metalnessFactor = 0.0;',
     normal: /* glsl */ `
@@ -71,7 +71,7 @@ export function facadeMaterial(): THREE.MeshStandardMaterial {
         normal = normalize(normal + (t * r.x + cross(normal, t) * r.y) * 0.045 * gGlass * (1.0 - far)); }`,
     emissive: 'totalEmissiveRadiance += vec3(1.0,0.62,0.30) * gLit * (0.35 + 0.9 * zgHash(gCell * 1.7 + 0.3));',
     // Coated architectural glass reflects far more than a bare dielectric.
-    env: 'material.specularColor = mix(vec3(0.04), vec3(0.40,0.44,0.48), gGlass); radiance *= 1.0;',
+    env: 'material.specularColor = mix(vec3(0.04), vec3(0.34,0.43,0.52), gGlass); radiance *= 1.0;',
   });
 }
 

@@ -11,7 +11,7 @@ export interface Settings {
 }
 const KEY = 'zerogravity.v1';
 const DEFAULTS: Settings = {
-  quality: 'auto', blur: 1, shake: 1, fov: 0, master: 0.8, music: 0.7, sfx: 0.9, difficulty: 'standard', hull: 'lance', adaptive: true, best: 0,
+  quality: 'auto', blur: 0.8, shake: 1, fov: 0, master: 0.8, music: 0.7, sfx: 0.9, difficulty: 'standard', hull: 'lance', adaptive: true, best: 0,
 };
 
 export function loadSettings(): Settings {

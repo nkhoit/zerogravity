@@ -173,7 +173,7 @@ export class Director {
     const f = world.track.frame(pose.dist, this.f);
     cam.up.set(f.ux, f.uy, f.uz);
     cam.position.copy(this.pos);
-    cam.near = 0.3; cam.fov = 40;
+    cam.near = 0.3; cam.fov = 44;
     cam.lookAt(this.at);
     cam.translateX(shiftX);
     cam.updateProjectionMatrix();

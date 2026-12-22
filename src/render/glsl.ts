@@ -34,7 +34,7 @@ vec3 zgHaze(vec3 col, vec3 wp){
   vec3 dir = normalize(vec3(v.x, max(v.y * 0.5, 0.035), v.z));
   vec3 haze = textureLod(uSky, dir, 5.0).rgb;
   float s = max(dot(v, uSunDir), 0.0);
-  haze += vec3(1.0, 0.52, 0.24) * (pow(s, 10.0) * 0.55 + pow(s, 60.0) * 0.8);
+  haze += vec3(1.0, 0.52, 0.24) * (pow(s, 10.0) * 0.20 + pow(s, 60.0) * 0.30);
   return col * T + haze * (1.0 - T);
 }
 #endif

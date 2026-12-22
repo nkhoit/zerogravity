@@ -6,7 +6,7 @@ export type Group = 'struct' | 'light' | 'facade' | 'screen' | 'rock' | 'foliage
 const CLASS: Record<string, [Group, number]> = {
   White: ['struct', 0], Graphite: ['struct', 1], Metal: ['struct', 2], Concrete: ['struct', 3],
   LightWarm: ['light', 0], LightCool: ['light', 1], LightAccent: ['light', 2],
-  Facade: ['facade', 0], Screen: ['screen', 0], Rock: ['rock', 0], Foliage: ['foliage', 0], GlassClear: ['glass', 0],
+  Crowd: ['struct', 4], Facade: ['facade', 0], Screen: ['screen', 0], Rock: ['rock', 0], Foliage: ['foliage', 0], GlassClear: ['glass', 0],
 };
 const LIGHT_HUES = [HUES.warm, HUES.cool, HUES.accent];
 
@@ -38,6 +38,7 @@ export function readKit(gltf: GLTF): Map<string, Piece> {
         if (su) { uv[i * 2] = su.getX(i); uv[i * 2 + 1] = 1 - su.getY(i); }
         const ao = sc ? sc.getX(i) : 1;
         if (cls[0] === 'light') { col[i * 3] = hue.r; col[i * 3 + 1] = hue.g; col[i * 3 + 2] = hue.b; }
+        else if (cls[1] === 4) { col[i * 3] = ao; col[i * 3 + 1] = sc.getY(i); col[i * 3 + 2] = sc.getZ(i); }
         else col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = ao;
         mat[i] = cls[1];
       }

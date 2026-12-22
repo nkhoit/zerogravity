@@ -18,7 +18,7 @@ interface Section {
 }
 
 const SECTIONS: Section[] = [
-  { name: 'start', len: 760, half: 17 },
+  { name: 'start', len: 520, half: 17 },
   { name: 'sweeper', len: 640, yaw: 112, pitch: 1.5, bank: 26, half: 17 },
   { name: 'link', len: 200, pitch: 1, half: 15 },
   { name: 'essLeft', len: 310, yaw: -66, pitch: 2, bank: -24, half: 14.5 },
@@ -36,6 +36,7 @@ const SECTIONS: Section[] = [
   { name: 'spire', len: 440, yaw: -76, pitch: 0, bank: -30, half: 15 },
   { name: 'lowline', len: 240, pitch: -4, half: 15 },
   { name: 'final', len: 520, yaw: 134, pitch: -2, bank: 34, half: 17 },
+  { name: 'grid', len: 250, half: 17 },
 ];
 
 const LOOP_YAW = 8 * DEG;
@@ -233,7 +234,7 @@ export class Track {
     this.tunnel = [at('tunnel', -0.04), at('tunnel', 0.97)];
     const pad = (s: number, d: number): Pad => ({ s, d, len: 14, half: 3.4 });
     this.pads = [
-      pad(at('start', 0.62), 0),
+      pad(at('start', 0.7), 0),
       pad(at('link', 0.35), 7), pad(at('link', 0.35) + 70, 7),
       pad(at('climb', 0.25), -5),
       pad(at('shore', 0.55), 0), pad(at('shore', 0.55) + 60, 0),

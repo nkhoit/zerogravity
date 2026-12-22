@@ -204,7 +204,7 @@ export class Game {
     if (this.state === 'results') mode = 'live';
 
     this.stage.render(w, alpha, this.paused ? 1e-6 : dt, {
-      mode, t: clamp(this.t / INTRO, 0, 0.9999), blur: this.paused ? 0 : this.settings.blur, hurt: this.hurt, fade: this.fade, showroomShift: -2.1,
+      mode, t: clamp(this.t / INTRO, 0, 0.9999), blur: this.paused ? 0 : this.settings.blur, hurt: this.hurt, fade: this.fade, showroomShift: -2.0,
     });
     this.sparkle(dt);
     this.sound(dt, mode);

@@ -61,6 +61,8 @@ void main(){
   if(below) dir.y = -dir.y;
   dir = normalize(vec3(dir.x, max(dir.y, 0.004), dir.z));
   vec3 sky = atmosphere(dir);
+  { float lowSky = exp(-dir.y*6.0); float anti = 0.5 - 0.5*dot(normalize(dir.xz), normalize(uSunDir.xz));
+    sky *= mix(vec3(1.0), mix(vec3(1.06,0.95,0.92), vec3(1.16,0.90,1.02), anti), lowSky); }
   vec3 ro = vec3(0.0, RE+0.15, 0.0);
   float mu = dot(dir, uSunDir);
   // High thin cirrus.
@@ -143,7 +145,7 @@ export class Sky {
           void main(){ vec3 d = normalize(vD); vec3 dd = d; dd.y = max(dd.y, 0.002);
             vec3 c = textureLod(uSky, dd, 0.0).rgb; float m = dot(d, uSunDir);
             float disc = smoothstep(0.99982, 0.99990, m);
-            c += vec3(1.0,0.72,0.42) * (disc*90.0 + pow(max(m,0.0), 1800.0)*3.0 + pow(max(m,0.0), 90.0)*0.35);
+            c += vec3(1.0,0.72,0.42) * (disc*60.0 + pow(max(m,0.0), 1800.0)*2.0 + pow(max(m,0.0), 90.0)*0.12);
             gl_FragColor = vec4(c, 1.0); }`,
       }),
     );
