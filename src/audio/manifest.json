@@ -1,0 +1,150 @@
+{
+ "loops": {
+  "engineIdle": [
+   0.12,
+   5.45335
+  ],
+  "engineDrive": [
+   0.12,
+   6.34348
+  ],
+  "engineHigh": [
+   0.12,
+   7.48977
+  ],
+  "afterburner": [
+   0.12,
+   4.4816
+  ],
+  "wind": [
+   0.12,
+   6.39777
+  ],
+  "airbrake": [
+   0.12,
+   4.38181
+  ],
+  "scrape": [
+   0.12,
+   4.68727
+  ],
+  "recharge": [
+   0.12,
+   4.37519
+  ],
+  "rivalA": [
+   0.12,
+   6.32154
+  ],
+  "rivalB": [
+   0.12,
+   7.53587
+  ]
+ },
+ "shots": {
+  "boost": [
+   "boost1",
+   "boost2"
+  ],
+  "boostEnd": [
+   "boostEnd"
+  ],
+  "boostEmpty": [
+   "boostEmpty"
+  ],
+  "dashPad": [
+   "dashPad1",
+   "dashPad2"
+  ],
+  "wallHit": [
+   "wallHit1",
+   "wallHit2",
+   "wallHit3"
+  ],
+  "shipHit": [
+   "shipHit1",
+   "shipHit2",
+   "shipHit3"
+  ],
+  "land": [
+   "land1",
+   "land2"
+  ],
+  "passBy": [
+   "passBy1",
+   "passBy2",
+   "passBy3"
+  ],
+  "wrecked": [
+   "wrecked"
+  ],
+  "lap": [
+   "lap"
+  ],
+  "finalLap": [
+   "finalLap"
+  ],
+  "finish": [
+   "finish"
+  ],
+  "crowd": [
+   "crowd"
+  ],
+  "overtake": [
+   "overtake"
+  ],
+  "overtaken": [
+   "overtaken"
+  ],
+  "uiMove": [
+   "uiMove"
+  ],
+  "uiSelect": [
+   "uiSelect"
+  ],
+  "countdown": [
+   "countdown"
+  ],
+  "go": [
+   "go"
+  ],
+  "uiBack": [
+   "uiBack"
+  ],
+  "lowEnergy": [
+   "lowEnergy"
+  ]
+ },
+ "music": {
+  "dnb": {
+   "bpm": 174,
+   "start": 4.0,
+   "end": 92.27587,
+   "climax": 70.2069
+  },
+  "rock": {
+   "bpm": 150,
+   "start": 4.0,
+   "end": 93.6,
+   "climax": 68.0
+  },
+  "trance": {
+   "bpm": 138,
+   "start": 4.0,
+   "end": 94.43479,
+   "climax": 52.69565
+  },
+  "menu": {
+   "bpm": 96,
+   "start": 0.12,
+   "end": 40.12,
+   "climax": 0.12
+  },
+  "results": {
+   "bpm": 104,
+   "start": 0.12,
+   "end": 27.81231,
+   "climax": 0.12
+  }
+ }
+}

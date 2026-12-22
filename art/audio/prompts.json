@@ -1,0 +1,575 @@
+{
+  "sfxModel": "eleven_text_to_sound_v3",
+  "sfxFormat": "wav_48000",
+  "musicModel": "music_v2_5",
+  "musicFormat": "auto",
+  "sfx": {
+    "engineIdle": {
+      "loop": true,
+      "seconds": 6,
+      "influence": 0.6,
+      "prompt": "A powerful hovering racing craft idling on the starting grid. Deep steady electromagnetic hum with a slow, soft turbine spinning underneath. Constant pitch, constant volume, close recording, dry, no music, no voices."
+    },
+    "engineDrive": {
+      "loop": true,
+      "seconds": 8,
+      "influence": 0.6,
+      "prompt": "Onboard recording of a futuristic racing craft holding a steady cruising speed. Rich, smooth, muscular turbine drone with a warm growling low end and a clear engine note. Constant RPM, constant pitch, constant volume. No gear changes, no wind, no music, no voices."
+    },
+    "engineHigh": {
+      "loop": true,
+      "seconds": 8,
+      "influence": 0.6,
+      "prompt": "Onboard recording of a futuristic jet racing craft at full throttle, holding its top speed. Intense howling turbine over a deep powerful growl. Constant high RPM, constant pitch, constant volume. No wind, no fly-by, no music, no voices."
+    },
+    "afterburner": {
+      "loop": true,
+      "seconds": 6,
+      "influence": 0.6,
+      "prompt": "Continuous jet fighter afterburner at full power heard from just behind the exhaust. Thunderous, fiery, crackling low roar. Constant intensity, no start, no stop, no music."
+    },
+    "wind": {
+      "loop": true,
+      "seconds": 8,
+      "influence": 0.6,
+      "prompt": "Fast air rushing over a racing helmet at extreme speed. Continuous smooth buffeting wind, full and wide, constant intensity. No engine, no whistling tone, no voices."
+    },
+    "airbrake": {
+      "loop": true,
+      "seconds": 5,
+      "influence": 0.7,
+      "prompt": "A steady jet of high pressure air blasting continuously from a wide vent. Constant dense hiss with a turbulent mid-range roar underneath, never stopping, never changing."
+    },
+    "scrape": {
+      "loop": true,
+      "seconds": 5,
+      "influence": 0.6,
+      "prompt": "Metal hull of a fast vehicle grinding hard along a steel barrier. Continuous harsh scraping with a shower of sparks, constant intensity, no impact, no engine."
+    },
+    "recharge": {
+      "loop": true,
+      "seconds": 5,
+      "influence": 0.6,
+      "prompt": "A shimmering energy field recharging a futuristic vehicle. Soft bright electric hum with quick gentle sparkling pulses, pleasant, constant, continuous."
+    },
+    "rival": {
+      "loop": true,
+      "seconds": 8,
+      "influence": 0.7,
+      "prompt": "Endless steady drone of an aggressive futuristic engine. Raspy buzzing growl like a high-revving turbine motorcycle held at one exact RPM. Constant pitch and constant loudness from beginning to end."
+    },
+    "boost": {
+      "seconds": 2.5,
+      "prompt": "Rocket boost igniting on a futuristic racing craft. An instant punchy explosive blast with deep bass, then a huge surging whoosh of thrust pulling away. Powerful and exciting, single event."
+    },
+    "boostEnd": {
+      "seconds": 2,
+      "prompt": "A jet turbine spooling down quickly. The whine falls smoothly from high to low and fades out.",
+      "influence": 0.6
+    },
+    "boostEmpty": {
+      "seconds": 1,
+      "prompt": "Pressing a dead button in a cockpit. Two dull low electronic buzzes, access denied.",
+      "influence": 0.6
+    },
+    "dashPad": {
+      "seconds": 1.5,
+      "prompt": "A racing craft hitting a magnetic launch pad and being catapulted forward. Bright electric zap into a fast rising magnetic whoosh with a solid low punch. Single event."
+    },
+    "wallHit": {
+      "seconds": 1.2,
+      "prompt": "A heavy racing craft slamming sideways into a steel barrier at high speed. Deep hard thud, crunching metal and carbon fibre, short scatter of debris. Single impact, no engine."
+    },
+    "shipHit": {
+      "seconds": 0.8,
+      "prompt": "Two racing craft banging hulls side to side. One hard hollow metallic clunk with a tight low thump. Single impact, short."
+    },
+    "land": {
+      "seconds": 1,
+      "prompt": "A heavy hovering vehicle dropping back onto its magnetic suspension. Deep cushioned thump with a short hydraulic compression. Single event."
+    },
+    "passBy": {
+      "seconds": 1.6,
+      "prompt": "A futuristic jet racing craft streaking past very close at extreme speed. One fast doppler whoosh with a screaming engine dropping in pitch as it passes. Single pass."
+    },
+    "wrecked": {
+      "seconds": 3,
+      "prompt": "A racing craft being destroyed. Massive fiery explosion, metal tearing apart, debris raining down, then electrical systems winding down to nothing."
+    },
+    "countdown": {
+      "seconds": 1,
+      "influence": 0.8,
+      "prompt": "One loud single electronic starting light beep at a race track, clean solid tone, then silence."
+    },
+    "go": {
+      "seconds": 1.6,
+      "influence": 0.7,
+      "prompt": "Race start signal at lights out. One single long bright high electronic horn tone, powerful and energetic, with a deep impact at the start."
+    },
+    "lap": {
+      "seconds": 1.4,
+      "influence": 0.6,
+      "prompt": "Short bright futuristic checkpoint chime. Three quick rising crystal tones, clean and positive."
+    },
+    "finalLap": {
+      "seconds": 2.4,
+      "prompt": "Dramatic futuristic alert for the last lap of a race. A quick tense riser slamming into a deep cinematic braam with bright metallic shimmer."
+    },
+    "finish": {
+      "seconds": 3,
+      "influence": 0.6,
+      "prompt": "Triumphant victory stinger. A deep cinematic impact with a bright heroic brass and synth chord ringing out."
+    },
+    "overtake": {
+      "seconds": 1,
+      "influence": 0.7,
+      "prompt": "Positive game interface notification. Two quick ascending bright synth notes."
+    },
+    "overtaken": {
+      "seconds": 1,
+      "influence": 0.7,
+      "prompt": "Negative game interface notification. Two quick descending soft synth notes."
+    },
+    "lowEnergy": {
+      "seconds": 1.5,
+      "influence": 0.8,
+      "prompt": "Cockpit warning alarm. Fast repeating urgent electronic beeps, loud and clear."
+    },
+    "uiMove": {
+      "seconds": 0.5,
+      "influence": 0.8,
+      "prompt": "Single crisp tiny menu navigation click."
+    },
+    "uiSelect": {
+      "seconds": 0.7,
+      "influence": 0.7,
+      "prompt": "Short satisfying interface confirm sound. A crisp mechanical click followed by a warm bright futuristic tone."
+    },
+    "uiBack": {
+      "seconds": 0.6,
+      "influence": 0.8,
+      "prompt": "Single soft low menu cancel click with a short falling tone."
+    },
+    "crowd": {
+      "seconds": 5,
+      "influence": 0.6,
+      "prompt": "A huge stadium crowd erupting into wild cheering and applause."
+    }
+  },
+  "music": {
+    "dnb": {
+      "title": "Drum and bass",
+      "bpm": 174,
+      "bars": [
+        8,
+        24,
+        8,
+        16,
+        24
+      ],
+      "chunks": [
+        {
+          "text": "[Instrumental Intro]\n{tight filtered breakbeat, rising synth riser, tension building to a drop}",
+          "duration_ms": 11034,
+          "positive_styles": [
+            "energetic modern drum and bass",
+            "174 BPM",
+            "F minor",
+            "instrumental",
+            "crisp rolling breakbeat drums",
+            "filtered reese bass teasing in",
+            "rising tension",
+            "futuristic high speed racing",
+            "polished punchy club production"
+          ],
+          "negative_styles": [
+            "vocals",
+            "singing",
+            "spoken word",
+            "fade in",
+            "slow",
+            "lo-fi"
+          ],
+          "context_adherence": "high"
+        },
+        {
+          "text": "[Instrumental Drop]\n{full drop on the first beat, driving drums, huge bassline, memorable synth hook}",
+          "duration_ms": 33103,
+          "positive_styles": [
+            "explosive full-energy drum and bass drop",
+            "hard punchy kick and snare",
+            "deep growling reese bassline",
+            "euphoric memorable synth lead hook",
+            "driving hi-hats",
+            "relentless momentum",
+            "wide stereo synth stabs"
+          ],
+          "negative_styles": [
+            "vocals",
+            "singing",
+            "breakdown",
+            "fade out"
+          ],
+          "context_adherence": "high"
+        },
+        {
+          "text": "[Instrumental Breakdown]\n{drums thin out, soaring pads, then a snare roll build}",
+          "duration_ms": 11034,
+          "positive_styles": [
+            "atmospheric breakdown",
+            "soaring airy synth pads",
+            "sparkling arpeggio",
+            "drums still ticking underneath",
+            "snare roll building at the end"
+          ],
+          "negative_styles": [
+            "vocals",
+            "singing",
+            "silence",
+            "ending"
+          ],
+          "context_adherence": "high"
+        },
+        {
+          "text": "[Instrumental Second Drop]\n{drums and bass slam back in with a new bass variation}",
+          "duration_ms": 22069,
+          "positive_styles": [
+            "heavy second drop",
+            "aggressive modulated bass variation",
+            "hard rolling drums",
+            "chopped synth stabs",
+            "high energy"
+          ],
+          "negative_styles": [
+            "vocals",
+            "singing",
+            "fade out"
+          ],
+          "context_adherence": "high"
+        },
+        {
+          "text": "[Instrumental Climax]\n{everything together, the main hook at its biggest, never letting up}",
+          "duration_ms": 33103,
+          "positive_styles": [
+            "maximum energy climax",
+            "main synth lead hook soaring on top",
+            "full drums with extra percussion",
+            "huge bass",
+            "triumphant urgent final stretch"
+          ],
+          "negative_styles": [
+            "vocals",
+            "singing",
+            "outro",
+            "fade out",
+            "slowing down",
+            "ending"
+          ],
+          "context_adherence": "high"
+        }
+      ]
+    },
+    "rock": {
+      "title": "Industrial rock",
+      "bpm": 150,
+      "bars": [
+        6,
+        20,
+        8,
+        16,
+        20
+      ],
+      "chunks": [
+        {
+          "text": "[Instrumental Intro]\n{palm-muted distorted guitar riff, toms building, feedback rising into a hit}",
+          "duration_ms": 9600,
+          "positive_styles": [
+            "aggressive industrial rock mixed with electronic breakbeats",
+            "150 BPM",
+            "E minor",
+            "instrumental",
+            "palm-muted distorted electric guitars",
+            "pounding live drums",
+            "gritty synth bass",
+            "adrenaline high speed racing",
+            "tight modern heavy production"
+          ],
+          "negative_styles": [
+            "vocals",
+            "singing",
+            "screaming",
+            "spoken word",
+            "fade in",
+            "acoustic",
+            "ballad"
+          ],
+          "context_adherence": "high"
+        },
+        {
+          "text": "[Instrumental Main Riff]\n{full band slams in on the first beat, driving guitar riff, hard drums}",
+          "duration_ms": 32000,
+          "positive_styles": [
+            "full band at full power",
+            "driving down-picked guitar riff",
+            "hard hitting rock drum kit",
+            "distorted electronic bass doubling the guitars",
+            "relentless forward drive",
+            "catchy riff"
+          ],
+          "negative_styles": [
+            "vocals",
+            "singing",
+            "breakdown",
+            "fade out"
+          ],
+          "context_adherence": "high"
+        },
+        {
+          "text": "[Instrumental Break]\n{half-time breakdown, crunchy synths, drum fill building back up}",
+          "duration_ms": 12800,
+          "positive_styles": [
+            "heavy half-time break",
+            "grinding industrial synths",
+            "ringing guitar harmonics",
+            "big drum fill at the end"
+          ],
+          "negative_styles": [
+            "vocals",
+            "singing",
+            "silence",
+            "ending"
+          ],
+          "context_adherence": "high"
+        },
+        {
+          "text": "[Instrumental Lead Section]\n{fast drums return, soaring lead guitar melody}",
+          "duration_ms": 25600,
+          "positive_styles": [
+            "fast driving drums return",
+            "soaring melodic lead guitar",
+            "chugging rhythm guitars",
+            "pulsing electronic sequencer"
+          ],
+          "negative_styles": [
+            "vocals",
+            "singing",
+            "fade out"
+          ],
+          "context_adherence": "high"
+        },
+        {
+          "text": "[Instrumental Climax]\n{lead guitar and main riff together, everything at maximum}",
+          "duration_ms": 32000,
+          "positive_styles": [
+            "maximum intensity finale",
+            "main riff with heroic lead guitar on top",
+            "double-time drums",
+            "layered guitars",
+            "triumphant and urgent"
+          ],
+          "negative_styles": [
+            "vocals",
+            "singing",
+            "outro",
+            "fade out",
+            "slowing down",
+            "ending"
+          ],
+          "context_adherence": "high"
+        }
+      ]
+    },
+    "trance": {
+      "title": "Trance",
+      "bpm": 138,
+      "bars": [
+        6,
+        20,
+        8,
+        12,
+        20
+      ],
+      "chunks": [
+        {
+          "text": "[Instrumental Intro]\n{pulsing arpeggio, rising white noise, claps building to a drop}",
+          "duration_ms": 10435,
+          "positive_styles": [
+            "uplifting melodic trance",
+            "138 BPM",
+            "A minor",
+            "instrumental",
+            "pulsing plucked synth arpeggio",
+            "rising filter sweep",
+            "warm sunset over the ocean",
+            "sense of speed and flight",
+            "polished wide club production"
+          ],
+          "negative_styles": [
+            "vocals",
+            "singing",
+            "spoken word",
+            "fade in",
+            "aggressive",
+            "distorted guitar"
+          ],
+          "context_adherence": "high"
+        },
+        {
+          "text": "[Instrumental Drop]\n{four-on-the-floor kick and rolling bassline on the first beat, bright melodic lead}",
+          "duration_ms": 34783,
+          "positive_styles": [
+            "driving four-on-the-floor kick",
+            "rolling offbeat bassline",
+            "bright soaring supersaw lead melody",
+            "shimmering arpeggios",
+            "euphoric and energetic",
+            "open hi-hats"
+          ],
+          "negative_styles": [
+            "vocals",
+            "singing",
+            "breakdown",
+            "fade out",
+            "breakbeat"
+          ],
+          "context_adherence": "high"
+        },
+        {
+          "text": "[Instrumental Breakdown]\n{kick drops away, emotional chords and piano-like pluck, snare roll build}",
+          "duration_ms": 13913,
+          "positive_styles": [
+            "emotional breakdown",
+            "lush evolving pads",
+            "delicate pluck melody",
+            "snare roll and riser building at the end"
+          ],
+          "negative_styles": [
+            "vocals",
+            "singing",
+            "silence",
+            "ending"
+          ],
+          "context_adherence": "high"
+        },
+        {
+          "text": "[Instrumental Second Drop]\n{kick and bass return with a new counter melody}",
+          "duration_ms": 20870,
+          "positive_styles": [
+            "energetic second drop",
+            "driving kick and bass",
+            "counter melody on bright synths",
+            "rising energy"
+          ],
+          "negative_styles": [
+            "vocals",
+            "singing",
+            "fade out"
+          ],
+          "context_adherence": "high"
+        },
+        {
+          "text": "[Instrumental Climax]\n{full supersaw anthem, main melody at its biggest}",
+          "duration_ms": 34783,
+          "positive_styles": [
+            "euphoric anthem climax",
+            "huge layered supersaw melody",
+            "driving kick and rolling bass",
+            "sparkling high arpeggios",
+            "hands in the air energy"
+          ],
+          "negative_styles": [
+            "vocals",
+            "singing",
+            "outro",
+            "fade out",
+            "slowing down",
+            "ending"
+          ],
+          "context_adherence": "high"
+        }
+      ]
+    },
+    "menu": {
+      "title": "Menu",
+      "bpm": 96,
+      "bars": [
+        16
+      ],
+      "chunks": [
+        {
+          "text": "[Instrumental]\n{confident hypnotic groove with a simple memorable glassy melody, bright and airy from the first beat}",
+          "duration_ms": 40000,
+          "positive_styles": [
+            "sleek bright atmospheric electronica",
+            "96 BPM",
+            "F minor",
+            "instrumental",
+            "crisp sparkling hi-hats and shakers",
+            "tight electronic drums",
+            "glassy bell-like synth melody",
+            "airy shimmering pads",
+            "round sub bass",
+            "anticipation before a race at golden hour",
+            "clear open detailed high end",
+            "consistent energy throughout"
+          ],
+          "negative_styles": [
+            "vocals",
+            "singing",
+            "vocal chops",
+            "spoken word",
+            "muffled",
+            "lo-fi",
+            "fade in",
+            "fade out",
+            "outro",
+            "ending",
+            "sad"
+          ],
+          "context_adherence": "high"
+        }
+      ]
+    },
+    "results": {
+      "title": "Results",
+      "bpm": 104,
+      "bars": [
+        12
+      ],
+      "chunks": [
+        {
+          "text": "[Instrumental]\n{relaxed victorious groove from the first beat}",
+          "duration_ms": 27692,
+          "positive_styles": [
+            "relaxed feel-good future funk",
+            "purely instrumental",
+            "104 BPM",
+            "A flat major",
+            "warm electric piano chords",
+            "smooth round synth bass",
+            "laid-back crisp drums with bright hi-hats",
+            "soft synth bell melody",
+            "cooling down after a race",
+            "consistent energy throughout",
+            "clear open detailed high end"
+          ],
+          "negative_styles": [
+            "vocals",
+            "singing",
+            "vocal chops",
+            "talk box",
+            "vocoder",
+            "choir",
+            "spoken word",
+            "muffled",
+            "fade in",
+            "fade out",
+            "outro",
+            "ending"
+          ],
+          "context_adherence": "high"
+        }
+      ]
+    }
+  }
+}
