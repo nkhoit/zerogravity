@@ -2,7 +2,7 @@
 
 An anti-gravity racer that runs in the browser with nothing to download. Three laps of Halcyon Reach, a 7.7 km circuit over the sea with a crest and dive, a tunnel, a 230 m loop and a corkscrew, against seven rivals.
 
-Every ship, building, texture, sound and piece of music was made for this project. Models are built by Blender scripts, audio is synthesised at runtime.
+Every ship, building, texture, sound and piece of music was made for this project. Models are built by Blender scripts. Sound effects and music were generated with [ElevenLabs](https://elevenlabs.io) and ship as static files; the game never contacts it.
 
 ## Play
 
@@ -30,6 +30,7 @@ The build in `dist/` is plain static files with relative paths, so it can be hos
 | Change view | `C` | Y |
 | Pause and settings | `Esc` or `P` | Start |
 | Restart (paused, or on the results screen) | `R` | |
+| Change race music | `N` | |
 | Mute | `M` | |
 
 Things worth knowing:
@@ -38,6 +39,7 @@ Things worth knowing:
 - Boost comes online four seconds after the start.
 - Press accelerate on the last beep before GO for a launch boost.
 - Orange pads are free speed. Sitting close behind a rival gives you a slipstream.
+- There are three pieces of race music: drum and bass, industrial rock and trance. Switch with `N` while driving, or under Race music in the settings.
 - If the steering feels too helpful, lower Steering assist in the settings.
 
 ## If it runs slowly
@@ -52,15 +54,17 @@ Graphics has four presets, picked automatically from the GPU. Adaptive resolutio
 npm run dev      # dev server on port 5173
 npm test         # physics, race and handling tests
 npm run art      # rebuild public/models with Blender (5.1 used)
+python art/audio/master.py   # rebuild public/audio from raw takes, see below
 ```
 
 | Path | What it is |
 |---|---|
 | `src/sim` | Track, ship physics, AI and race rules. No rendering, so it also runs in Node. |
 | `src/render` | Three.js renderer: sky, road, scenery, ships, effects, post-processing, cameras |
-| `src/audio` | Synthesised engine, effects and music |
+| `src/audio` | Mixes the recorded engine layers, effects and music to follow the race |
 | `src/ui` | Menus and HUD |
 | `art/blender` | Scripts that build the models |
+| `art/audio` | Prompts, generator and mastering script for the sounds and music |
 | `tools` | Test drivers, listed below |
 
 The simulation steps at a fixed 240 Hz and rendering interpolates between steps, so handling is the same on any display.
@@ -74,8 +78,24 @@ node tools/perf.mjs --q=high              # GPU and CPU time at 1440p and 4K
 node tools/keyrace.mjs                    # a full race through real key presses
 node tools/humanrace.ts standard lance    # simulated human players, in Node
 node tools/simrace.ts standard            # bot races, in Node
+node tools/flowtest.mjs                   # menus, race flow and audio, against npm run serve
+node tools/audiocheck.mjs out files,sweep,race:rock   # loop seams, and WAVs of what the game really plays
+node tools/clip.mjs clip.mp4 --wav=out/race_rock_all.wav   # a gameplay video with that sound
 ```
+
+### Audio
+
+`art/audio/prompts.json` holds every prompt. `generate.mjs` sends them to ElevenLabs, saves raw takes in `art/audio/takes` (not in git) and refuses to go over the spending caps at the top of the file. `master.py` lists the chosen takes and turns them into `public/audio` and `src/audio/manifest.json`: it trims, builds loops, cuts music on bar lines and evens out loudness.
+
+```
+node art/audio/generate.mjs status
+node art/audio/generate.mjs sfx boost --takes=2      # needs ELEVENLABS_API_KEY, costs credits
+pip install numpy scipy soundfile pyloudnorm
+python art/audio/master.py
+```
+
+Generated audio is never the same twice, so the shipped files cannot be recreated from the prompts alone. Levels of effects are set in `src/audio/sfx.ts`, engine layers in `src/audio/engine.ts`, and the overall balance in `src/audio/audio.ts`.
 
 ## Licences
 
-Code and assets here are original. The build includes [three.js](https://github.com/mrdoob/three.js) (MIT) and the [Barlow Condensed](https://github.com/jpt/barlow) typeface (SIL Open Font License 1.1).
+Code and assets here are original. Sounds and music were generated on an ElevenLabs Starter plan, whose [music terms](https://elevenlabs.io/music-terms) allow use by an individual in an indie game, without attribution, but not release on music streaming services. The build includes [three.js](https://github.com/mrdoob/three.js) (MIT) and the [Barlow Condensed](https://github.com/jpt/barlow) typeface (SIL Open Font License 1.1).
