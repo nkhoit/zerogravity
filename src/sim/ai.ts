@@ -1,6 +1,6 @@
 import { clamp, damp, lerp, loopDelta } from './math.ts';
 import type { Ship, ShipInput } from './ship.ts';
-import { SHIP_HALF_WIDTH } from './ship.ts';
+import { AIR_YAW, SHIP_HALF_WIDTH } from './ship.ts';
 import type { Track } from './track.ts';
 
 export interface Personality {
@@ -109,7 +109,7 @@ export class Pilot {
     const steer = need / yawCap;
     out.airLeft = out.airRight = 0;
     if (Math.abs(steer) > 1.04) {
-      const extra = clamp((Math.abs(steer) - 1) * yawCap / 0.62, 0, 1);
+      const extra = clamp((Math.abs(steer) - 1) * yawCap / AIR_YAW, 0, 1);
       if (steer > 0) out.airRight = extra; else out.airLeft = extra;
     }
     out.steer = clamp(steer, -1, 1);

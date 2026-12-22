@@ -106,7 +106,7 @@ export class Game {
   changeHull() { this.newWorld(); this.fade = 0.55; }
 
   private newWorld() {
-    this.world = new World(this.track, { seed: this.seed++, hull: this.settings.hull, difficulty: this.settings.difficulty });
+    this.world = new World(this.track, { seed: this.seed++, hull: this.settings.hull, difficulty: this.settings.difficulty, assist: this.settings.assist });
     this.stage.attach(this.world);
     this.finishT = -1; this.count = 9; this.hurt = 0; this.charging = false;
     this.passed = this.world.ships.map((s) => s.dist);

@@ -19,7 +19,7 @@ export const RIVALS: Entrant[] = [
   { name: 'Mila Ferro', team: 'Saltglass', hull: 'solstice', pace: 0.952, pilot: { skill: 0.74, aggression: 0.35, bias: -3.5 } },
 ];
 
-const PACE: Record<Difficulty, number> = { novice: 0.925, standard: 0.975, expert: 1.02 };
+const PACE: Record<Difficulty, number> = { novice: 0.86, standard: 0.925, expert: 0.995 };
 
 export type Phase = 'grid' | 'countdown' | 'racing' | 'done';
 
@@ -28,11 +28,16 @@ export interface WorldOptions {
   hull?: Hull;
   difficulty?: Difficulty;
   seed?: number;
+  /** Player steering assist, 0 (raw) to 1 (default). */
+  assist?: number;
   /** Replace the player's input with a pilot (attract mode, tests). */
   autopilot?: Personality | null;
 }
 
 export const COUNTDOWN = 3.6;
+/** Tuned with tools/humanrace.ts so on/off keys and human reaction times stay on the road. */
+const PLAYER_ASSIST = 0.6;
+const PLAYER_SETTLE = 2.5;
 
 export class World {
   readonly track: Track;
@@ -80,6 +85,8 @@ export class World {
       this.inputs.push(neutralInput());
     });
     this.player = this.ships[0];
+    this.player.assist = PLAYER_ASSIST * (o.assist ?? 1);
+    this.player.settle = PLAYER_SETTLE * (o.assist ?? 1);
     this.autopilot = o.autopilot ? new Pilot(o.autopilot, rng) : null;
     this.cooldown = new Pilot({ skill: 0.9, aggression: 0, bias: 0 }, rng);
     this.order = [...this.ships].sort((a, b) => b.dist - a.dist);

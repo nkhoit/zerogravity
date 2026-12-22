@@ -173,9 +173,9 @@ export class Ui {
     const el = h(`<div class="screen"><div class="sheet"><h2>${paused ? 'Paused' : 'Settings'}</h2><div class="cols"><div><h3>Settings</h3>
       <label class="row"><span>Graphics</span><select data-s="quality">${['auto', 'low', 'medium', 'high', 'ultra'].map((q) => `<option value="${q}" ${q === s.quality ? 'selected' : ''}>${cap(q)}</option>`).join('')}</select></label>
       <label class="row"><span>Adaptive resolution</span><input type="checkbox" data-s="adaptive" ${s.adaptive ? 'checked' : ''}></label>
-      ${range('blur', 'Motion blur', 0, 1.5, 0.1)}${range('shake', 'Camera shake', 0, 1.5, 0.1)}${range('fov', 'Field of view', -10, 14, 1)}
+      ${range('assist', 'Steering assist', 0, 1, 0.1)}${range('blur', 'Motion blur', 0, 1.5, 0.1)}${range('shake', 'Camera shake', 0, 1.5, 0.1)}${range('fov', 'Field of view', -10, 14, 1)}
       ${range('master', 'Volume', 0, 1, 0.05)}${range('music', 'Music', 0, 1, 0.05)}${range('sfx', 'Effects', 0, 1, 0.05)}
-      <div class="note">Rendering on ${gpu}. Changing graphics reloads the page${paused ? ' and ends this race' : ''}.</div></div>
+      <div class="note">Rendering on ${gpu}. Changing graphics reloads the page${paused ? ' and ends this race. Steering assist applies from the next race' : ''}.</div></div>
       <div><h3>Controls</h3><div class="keys">
         <span><kbd>W</kbd> <kbd>↑</kbd></span><span>Accelerate</span><span><kbd>A</kbd> <kbd>D</kbd> <kbd>←</kbd> <kbd>→</kbd></span><span>Steer</span>
         <span><kbd>Q</kbd> <kbd>E</kbd></span><span>Air brakes for tight turns (or <kbd>Z</kbd> <kbd>X</kbd>)</span>

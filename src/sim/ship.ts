@@ -17,10 +17,10 @@ export interface ShipSpec {
 }
 
 export const SPECS: Record<ShipSpec['hull'], ShipSpec> = {
-  lance: { hull: 'lance', topSpeed: 188, accel: 74, boostSpeed: 272, boostAccel: 165, grip: 5.0, turn: 1.0, toughness: 1.0 },
-  solstice: { hull: 'solstice', topSpeed: 185, accel: 78, boostSpeed: 268, boostAccel: 160, grip: 5.8, turn: 1.08, toughness: 0.95 },
-  ironwake: { hull: 'ironwake', topSpeed: 192, accel: 64, boostSpeed: 276, boostAccel: 150, grip: 4.3, turn: 0.94, toughness: 1.5 },
-  nightjar: { hull: 'nightjar', topSpeed: 184, accel: 86, boostSpeed: 280, boostAccel: 185, grip: 5.2, turn: 1.04, toughness: 0.75 },
+  lance: { hull: 'lance', topSpeed: 188, accel: 74, boostSpeed: 274, boostAccel: 265, grip: 5.0, turn: 1.0, toughness: 1.0 },
+  solstice: { hull: 'solstice', topSpeed: 185, accel: 78, boostSpeed: 270, boostAccel: 255, grip: 5.8, turn: 1.08, toughness: 0.95 },
+  ironwake: { hull: 'ironwake', topSpeed: 192, accel: 64, boostSpeed: 278, boostAccel: 240, grip: 4.3, turn: 0.94, toughness: 1.5 },
+  nightjar: { hull: 'nightjar', topSpeed: 184, accel: 86, boostSpeed: 284, boostAccel: 300, grip: 5.2, turn: 1.04, toughness: 0.75 },
 };
 
 export interface ShipInput {
@@ -30,8 +30,10 @@ export interface ShipInput {
   airLeft: number;
   airRight: number;
   boost: boolean;
+  /** On/off keys: the sim turns them into a progressive steer so taps stay small. */
+  digital: boolean;
 }
-export const neutralInput = (): ShipInput => ({ steer: 0, throttle: 0, brake: 0, airLeft: 0, airRight: 0, boost: false });
+export const neutralInput = (): ShipInput => ({ steer: 0, throttle: 0, brake: 0, airLeft: 0, airRight: 0, boost: false, digital: false });
 
 export type SimEventType =
   | 'boost' | 'boostEmpty' | 'dashPad' | 'wallHit' | 'shipHit' | 'land' | 'lap' | 'finish' | 'wrecked' | 'respawn' | 'position' | 'launch';
@@ -43,6 +45,9 @@ const BOOST_COST = 13;
 const BOOST_TIME = 1.25;
 const DASH_TIME = 0.95;
 const MAGNET = 82;
+export const AIR_YAW = 0.74;
+/** Barrier field: a soft push that starts this far from the wall. */
+const CUSHION = 3;
 
 /** Everything needed to draw a ship, interpolated between ticks. */
 export interface Pose {
@@ -80,7 +85,10 @@ export class Ship {
   invulnT = 0;
   /** AI pace multiplier; 1 for the player. */
   pace = 1;
+  /** Share of the road's curvature the nose follows by itself. */
   assist = 0.3;
+  /** How firmly the nose settles back along the road with the stick centred, 1/s. */
+  settle = 0;
   lap = 0;
   position = 1;
   finished = false;
@@ -120,7 +128,7 @@ export class Ship {
 
   maxYaw(v: number) {
     // Quick at low speed, still decisive at cruise, heavier under boost.
-    const base = v < 188 ? lerp(1.75, 1.06, Math.pow(v / 188, 0.8)) : lerp(1.06, 0.8, clamp((v - 188) / 90, 0, 1));
+    const base = v < 188 ? lerp(1.75, 1.06, Math.pow(v / 188, 0.8)) : lerp(1.06, 0.92, clamp((v - 188) / 90, 0, 1));
     return base * this.spec.turn;
   }
 
@@ -142,9 +150,10 @@ export class Ship {
     const half = track.half(this.dist);
 
     // --- steering -----------------------------------------------------------
-    // Digital keys become an analogue ramp: fast on, faster off, fastest when reversing.
+    // Keys ramp gently at first, so a tap is a nudge and a hold is full lock in a quarter second.
     const want = clamp(input.steer, -1, 1);
-    const ramp = want === 0 ? 11 : want * this.steer < 0 ? 16 : 7.5;
+    const on = input.digital ? 2.4 + 7.5 * Math.abs(this.steer) : 9;
+    const ramp = want === 0 ? 9 : want * this.steer < 0 ? 15 : on;
     this.steer += clamp(want - this.steer, -ramp * dt, ramp * dt);
     this.air += ((input.airRight - input.airLeft) - this.air) * damp(11, dt);
     const bothAir = Math.min(input.airLeft, input.airRight);
@@ -153,14 +162,16 @@ export class Ship {
     const v = this.speed;
     const lowSpeed = clamp(v / 25, 0, 1);
     const grounded = this.airborne ? 0.55 : 1;
-    const yawTarget = (this.steer * this.maxYaw(v) + this.air * 0.62) * lowSpeed * grounded;
+    const yawTarget = (this.steer * this.maxYaw(v) + this.air * AIR_YAW) * lowSpeed * grounded;
     this.yawRate += (yawTarget - this.yawRate) * damp(14, dt);
 
     const sdot = this.u / Math.max(0.25, 1 - this.d * k);
     const turn = k * sdot * dt;
     // Following the road is partly automatic, so small inputs stay small at full speed.
-    const follow = this.assist * (1 - 0.6 * Math.abs(this.steer));
+    const hands = Math.max(Math.abs(this.steer), airAmt);
+    const follow = this.assist * (1 - 0.5 * hands);
     this.psi += this.yawRate * dt - turn * (1 - follow);
+    this.psi *= Math.exp(-this.settle * (1 - hands) * dt);
     this.psi = clamp(this.psi, -1.05, 1.05);
     const cosT = Math.cos(turn), sinT = Math.sin(turn);
     const u0 = this.u;
@@ -181,7 +192,7 @@ export class Ship {
       if (this.energy > BOOST_COST + 2) {
         this.energy -= BOOST_COST;
         this.boostT = BOOST_TIME;
-        vf += 16;
+        vf += 24;
         events.push({ type: 'boost', ship: this.index, value: 1 });
       } else {
         events.push({ type: 'boostEmpty', ship: this.index, value: 0 });
@@ -233,6 +244,8 @@ export class Ship {
 
     // --- walls --------------------------------------------------------------
     const lim = half - SHIP_HALF_WIDTH;
+    const edge = Math.abs(this.d) - (lim - CUSHION);
+    if (edge > 0) this.w -= Math.sign(this.d) * Math.min(1, edge / CUSHION) * 95 * dt;
     this.scrape += (0 - this.scrape) * damp(12, dt);
     if (Math.abs(this.d) > lim) {
       const side = Math.sign(this.d);
@@ -243,8 +256,8 @@ export class Ship {
         this.w = -side * into * (hard ? 0.42 : 0.1);
         if (hard) {
           const hit = clamp(into / 90, 0, 1);
-          this.u *= 1 - 0.05 - hit * 0.38;
-          this.damage(3 + hit * 24, events);
+          this.u *= 1 - 0.02 - hit * 0.4;
+          this.damage(1.5 + hit * 20, events);
           this.hits++;
           events.push({ type: 'wallHit', ship: this.index, value: side * Math.max(0.12, hit) });
         }
@@ -255,7 +268,7 @@ export class Ship {
       this.scrape = 1;
       this.scrapeSide = side;
       this.u -= Math.min(this.u, 26 * dt);
-      this.damage(5 * dt, events);
+      this.damage(3 * dt, events);
     }
 
     // --- pads ---------------------------------------------------------------

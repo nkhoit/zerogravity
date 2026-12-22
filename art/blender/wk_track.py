@@ -381,7 +381,7 @@ def person(g, o, fwd, rng, shirt, standing, cheer, near):
     """One spectator, 24 to 40 triangles. o: floor point under the hips, fwd: unit facing vector."""
     f = np.array([fwd[0], fwd[1], 0.0])
     r = np.array([f[1], -f[0], 0.0])
-    s = rng.uniform(.93, 1.10)
+    s = rng.uniform(1.0, 1.15)
     lean = rng.uniform(-.03, .13)
     skin, hair, legs = SKIN[rng.choice(6, p=(.2, .24, .2, .15, .12, .09))], HAIR[rng.integers(6)], LEGS[rng.integers(5)]
     if rng.random() < .28:
@@ -405,27 +405,29 @@ def person(g, o, fwd, rng, shirt, standing, cheer, near):
         return [[a + i, a + (i + 1) % 4, b + (i + 1) % 4, b + i] for i in range(4)]
     hip = .86 if standing else .44
     # Rounded torso: waist, chest, neck. Standing figures get legs.
-    V = ring(.17, .11, hip) + ring(.235, .135, hip + .40) + ring(.065, .06, hip + .56)
-    part(V, wrap(0, 4) + wrap(4, 8), [shirt] * 8, (P(0, 0, hip + .24), .34))
+    # The lower back faces the seat and is left open.
+    V = ring(.165, .11, hip) + ring(.225, .115, hip + .45) + ring(.075, .07, hip + .55)
+    part(V, [q for i, q in enumerate(wrap(0, 4)) if i != 0] + wrap(4, 8), [shirt] * 7, (P(0, 0, hip + .20), .40), inside=P(0, 0, hip + .25))
     if standing:
-        part(ring(.12, .08, 0) + ring(.17, .115, hip + .02), wrap(0, 4), [legs] * 4, (P(0, 0, .5), .5))
+        part(ring(.13, .08, 0) + ring(.165, .112, hip + .02), wrap(0, 4)[1:], [legs] * 3, (P(0, 0, .5), .5), inside=P(0, 0, .4))
     elif near:
         k = [P(-.16, .06, .60), P(.16, .06, .60), P(.17, .50, .52), P(-.17, .50, .52), P(-.14, .52, .04), P(.14, .52, .04)]
-        part(k, [[0, 1, 2, 3], [3, 2, 5, 4]], [legs] * 2, inside=P(0, .1, .1))
-    # Head: face below, hair or cap above and behind.
-    m = 5 if near else 4
-    t = np.arange(m) / m * TAU + math.pi / 2 + (0 if m == 5 else math.pi / 4)
-    z = hip + .70
-    V = [P(.105 * math.cos(q), .02 + .12 * math.sin(q), z + .03) for q in t] + [P(0, .025, z - .15), P(0, -.01, z + .15)]
-    F = [[i, (i + 1) % m, m] for i in range(m)] + [[i, (i + 1) % m, m + 1] for i in range(m)]
-    part(V, F, [skin] * m + [hair] * m, (P(0, .01, z), .14))
-    if cheer:
+        part(k, [[0, 1, 2, 3], [3, 2, 5, 4], [0, 3, 4], [1, 5, 2]], [legs] * 4, inside=P(0, .3, .35))
+    # Head: jaw, brow, crown. Hair or cap covers the top and back, the face looks forward.
+    z = hip + .54
+    V = ring(.072, .075, z, .015) + ring(.108, .122, z + .185, .01) + [P(0, -.01, z + .30)]
+    part(V, wrap(0, 4) + [[4 + i, 4 + (i + 1) % 4, 8] for i in range(4)], [hair, skin, skin, skin] + [hair] * 4, (P(0, .01, z + .13), .15))
+    if cheer:       # arms are two-sided tapered blades
         both = rng.random() < .7
         for q in (-1, 1):
-            up = both or q > 0
-            tip = P(q * rng.uniform(.20, .36), rng.uniform(.02, .22), hip + rng.uniform(.88, 1.05)) if up else P(q * .24, .24, hip + .12)
-            V = [P(q * .15, .06, hip + .44), P(q * .25, .05, hip + .34), P(q * .20, -.08, hip + .40), tip]
-            part(V, [[0, 1, 3], [1, 2, 3], [2, 0, 3]], [shirt if rng.random() < .4 else skin] * 3)
+            sleeve = shirt if rng.random() < .45 else skin
+            if both or q > 0:
+                tx, ty, tz = q * rng.uniform(.20, .40), rng.uniform(.02, .20), hip + rng.uniform(.86, 1.02)
+            else:
+                tx, ty, tz = q * .20, .30, hip + .16
+            for e in (.03, -.03):       # apart, so neither face shadows the other
+                V = [P(q * .13, .03 + e, hip + .45), P(q * .25, .03 + e, hip + .37), P(tx + q * .045, ty + e, tz), P(tx - q * .045, ty + e, tz)]
+                part(V, [[0, 1, 2, 3]], [sleeve], inside=P(q * .2, -20 * e, hip + .6))
 
 
 def seats(g, rng, W, R, half, rows, vom, budget):
@@ -436,7 +438,7 @@ def seats(g, rng, W, R, half, rows, vom, budget):
         for k in range(10):
             a0, a1 = edges[k] + aisle, edges[k + 1] - aisle
             q = [(d + .56, z + .30), (d + .52, z + .42), (d + .93, z + .40), (d + 1.02, z + .80), (d + 1.07, z + .80), (d + 1.05, z + .30)]
-            m = "Graphite" if (k + i // 3) % 3 == 0 else "White"
+            m = "White" if (k + i // 3) % 3 == 0 else "Graphite"
             g.loft([[W(x, a, zz) for x, zz in q] for a in (a0, a1)], lambda i_, j, m=m: m if j < 4 else None)
     # Supporter blocks: (angle, row, radius in metres, team).
     blocks = [(rng.uniform(-half, half) * R, rng.uniform(0, len(rows)), rng.uniform(4.5, 9.5), t % 5) for t in range(15)]
@@ -453,17 +455,17 @@ def seats(g, rng, W, R, half, rows, vom, budget):
                     # Friends arrive in groups: a slow wave along each row opens gaps between them.
                     wave = .5 + .5 * math.sin(x * 1.9 + 7.3 * i + 1.6 * math.sin(x * .53 + i))
                     seat.append((.55 * rng.random() + .30 * wave + .55 * w + (.10 if tier == 0 else 0), len(seat), d, z, tier, a, w, team))
-                a += .64 / R
+                a += .70 / R
     count, start = 0, sum(len(f) - 2 for f in g.f)
     used = start
     for score, _, d, z, tier, a, w, team in sorted(seat, reverse=True):
         standing = rng.random() < .16 + .22 * w
         cheer = rng.random() < .10 + .30 * w
-        cost = (24 if tier else 26) + (8 if standing else 0 if tier else 4) + (6 if cheer else 0)
+        cost = 26 + (6 if standing else 0 if tier else 6) + (8 if cheer else 0)
         if used + cost > budget:
             break
         used += cost; count += 1
-        shirt = TEAMS[team] if rng.random() < min(.9, 1.15 * w) else (MUTED[rng.integers(12)] if rng.random() < .9 else TEAMS[rng.integers(5)])
+        shirt = TEAMS[team] if rng.random() < min(.76, 1.05 * w) else (MUTED[rng.integers(12)] if rng.random() < .9 else TEAMS[rng.integers(5)])
         shirt = np.clip(shirt * rng.uniform(.82, 1.14), 0, .9)
         yaw = a + math.pi + rng.normal(0, .28)
         o = np.array(W(d + (.40 if standing else .72), a + rng.normal(0, .03) / R, z))
@@ -541,7 +543,7 @@ def grandstand():
         dd, zz = bot[t]
         strip([(dd - .15, zz - .16), (dd + .15, zz - .16), (dd + .15, zz - .02), (dd - .15, zz - .02)], "LightWarm", dz=droop)
     vom = (-half * .6, -half * .2, half * .2, half * .6)
-    seats(g, rng, W, R, half, rows, vom, budget=44200)
+    seats(g, rng, W, R, half, rows, vom, budget=44700)
     for a in vom:      # vomitories
         c = W(5.6, a, 4.3)
         g.box(c, (3.0, 2.6, 2.6), "White", ch=.3, M=None)
