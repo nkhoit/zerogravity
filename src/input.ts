@@ -69,7 +69,7 @@ export class Input {
     const steer = Math.sign(raw) * Math.pow(mag, 1.35);
     if (mag > 0 || p.buttons.some((x) => x.pressed)) this.padActive = true;
     if (this.padActive) {
-      if (steer) { s.steer = steer; s.digital = false; }
+      if (Math.abs(steer) > Math.abs(s.steer)) { s.steer = steer; s.digital = false; }
       s.throttle = Math.max(s.throttle, b(7), b(0));
       s.brake = Math.max(s.brake, b(6));
       s.airLeft = Math.max(s.airLeft, b(4)); s.airRight = Math.max(s.airRight, b(5));

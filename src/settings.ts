@@ -24,9 +24,8 @@ export function saveSettings(s: Settings) {
 }
 
 export function guessQuality(gpu: string): QualityName {
-  if (/RTX (40|50|60)|RX (79|90)|M[2-9] (Max|Ultra)/i.test(gpu)) return 'high';
-  if (/RTX|RX (6|7)\d{3}|Arc|M\d/i.test(gpu)) return 'high';
-  if (/GTX|RX \d/i.test(gpu)) return 'medium';
+  if (/RTX|RX (6|7|9)\d{3}|Apple M\d+ (Pro|Max|Ultra)/i.test(gpu)) return 'high';
+  if (/GTX|RX \d{3}|Arc [AB]\d{3}|Apple M\d/i.test(gpu)) return 'medium';
   return 'low';
 }
-export const isIntegrated = (gpu: string) => /Radeon\(TM\) Graphics|Radeon Graphics|UHD|Iris|HD Graphics|SwiftShader|Basic Render/i.test(gpu);
+export const isIntegrated = (gpu: string) => /Radeon Graphics|Radeon \d+M|UHD|Iris|HD Graphics|Arc Graphics|SwiftShader|Basic Render/i.test(gpu);

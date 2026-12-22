@@ -302,7 +302,7 @@ export class Ui {
     for (let i = 7; i >= 0; i--) {
       const d = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
       const me = i === 0;
-      d.setAttribute('r', me ? '7' : '4.6');
+      d.setAttribute('r', me ? '8.5' : '6');
       d.setAttribute('fill', me ? '#ff4a1c' : LIVERIES[i].paint);
       d.setAttribute('stroke', me ? '#fff' : '#0f1217');
       d.setAttribute('stroke-width', me ? '2.4' : '1.4');

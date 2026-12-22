@@ -49,7 +49,10 @@ export class Plumes {
           float body = pow(f, 1.9) * pow(clamp(1.0 - vZ, 0.0, 1.0), 2.1) * smoothstep(0.0, 0.03, vZ);
           float dia = 1.0 + 0.85*vP.y*pow(0.5 + 0.5*cos(vZ*34.0 - 0.6), 3.0)*(1.0 - vZ);
           float hot = body * (0.55 + 0.9*n) * dia;
-          vec3 c = mix(vT, vec3(1.0), clamp(hot*0.8 - 0.1, 0.0, 0.85)) * hot * vP.x;
+          // Edges break up into licks of flame; the core stays solid and white-hot.
+          float lick = smoothstep(0.30, 0.62, n + (1.0 - vZ)*0.35 - (1.0 - f)*0.25);
+          vec3 sheath = mix(vT*vT, vT, clamp(hot, 0.0, 1.0));
+          vec3 c = mix(sheath, vec3(1.0), clamp(hot*1.05 - 0.12, 0.0, 0.94)) * hot * vP.x * mix(lick, 1.0, 0.25 + 0.5*(1.0 - vZ));
           gl_FragColor = vec4(c, 1.0); }`,
     });
     this.mesh = new THREE.InstancedMesh(g, mat, MAX_PLUMES);
@@ -84,7 +87,7 @@ export class Plumes {
           const len = (inner ? 0.55 : 1) * (0.7 + t * 1.7 + b * 3.4) * (0.7 + z.r * 0.9);
           this.l.makeScale(r, r, len).setPosition(z.x, z.y, z.z - 0.12);
           this.mesh.setMatrixAt(n, this.m.multiplyMatrices(v.world, this.l));
-          this.param.setXY(n, (inner ? 1.9 : 0.42) * (0.45 + t * 0.6 + b * 1.35), 0.35 + b);
+          this.param.setXY(n, (inner ? 2.7 : 0.40) * (0.45 + t * 0.6 + b * 1.35), 0.35 + b);
           this.tint.setXYZ(n, v.glow.r, v.glow.g, v.glow.b);
           n++;
         }
@@ -153,7 +156,7 @@ export class Trails {
     this.mesh.renderOrder = 29;
   }
 
-  reset() { this.lastT = -1; }
+  dispose() { this.mesh.geometry.dispose(); (this.mesh.material as THREE.Material).dispose(); }
 
   update(world: World, views: ShipView[], time: number) {
     const fresh = this.lastT < 0;
@@ -161,7 +164,7 @@ export class Trails {
     for (let r = 0; r < this.n; r++) {
       const v = views[r >> 1], ship = world.ships[r >> 1];
       this.tmp.copy(v.tips[r & 1] ?? this.tmp.set(0, 0, 0)).applyMatrix4(v.world);
-      const strength = v.group.visible ? Math.max(0, Math.min(1, (ship.u - 90) / 90)) * 0.45 + ship.boostLevel * 1.3 : 0;
+      const strength = v.group.visible ? Math.max(0, Math.min(1, (ship.u - 90) / 90)) * (0.10 + 0.55 * Math.min(1, Math.abs(ship.yawRate) * 0.9 + Math.abs(ship.air) * 0.6)) + ship.boostLevel * 0.42 : 0;
       const base = r * TRAIL_POINTS * 4;
       for (let k = 0; k < steps; k++) {
         this.heads[r] = (this.heads[r] + 1) % TRAIL_POINTS;
@@ -203,7 +206,7 @@ export class Underglow {
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
       vertexShader: 'attribute vec4 iTint; varying vec2 vU; varying vec4 vT; void main(){ vU = uv*2.0-1.0; vT = iTint; gl_Position = projectionMatrix*viewMatrix*instanceMatrix*vec4(position,1.0); }',
       fragmentShader: `varying vec2 vU; varying vec4 vT; void main(){ float r = length(vU*vec2(1.0,1.0)); float b = smoothstep(1.0,0.15,r);
-        float g = pow(max(1.0-length(vU*vec2(1.15,1.05)-vec2(0.0,-0.22)),0.0),1.7); gl_FragColor = vec4(vT.rgb*g, b*b*vT.a); }`,
+        float g = pow(max(1.0-length(vU*vec2(1.15,1.05)-vec2(0.0,-0.22)),0.0),2.0)*smoothstep(1.0,0.55,abs(vU.y))*smoothstep(1.0,0.6,abs(vU.x)); gl_FragColor = vec4(vT.rgb*g, b*b*vT.a); }`,
     }), 8);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 12;
@@ -220,7 +223,7 @@ export class Underglow {
         f.ry * w, f.uy, -f.ty * l, f.py + f.ry * p.d + f.uy * 0.06,
         f.rz * w, f.uz, -f.tz * l, f.pz + f.rz * p.d + f.uz * 0.06, 0, 0, 0, 1);
       this.mesh.setMatrixAt(i, this.m);
-      const k = (0.10 + ship.boostLevel * 0.55) / (0.6 + p.h * 0.5);
+      const k = (0.09 + ship.boostLevel * 0.26) / (0.6 + p.h * 0.5);
       this.tint.setXYZW(i, v.glow.r * k, v.glow.g * k, v.glow.b * k, 0.72 / (1 + p.h * 0.25));
     }
     this.mesh.count = views.length;

@@ -3,13 +3,15 @@ import { shared, SUN_DIR } from './glsl.ts';
 
 export type QualityName = 'low' | 'medium' | 'high' | 'ultra';
 export interface Quality {
+  /** Decimated scenery, and a canvas no larger than the render target with half-rate shadows. */
+  lowKit: boolean; smallCanvas: boolean;
   scale: number; msaa: number; shadow: number; sky: number; skySteps: number; blurTaps: number; rays: boolean; reflect: boolean; ssr: boolean; density: number;
 }
 export const QUALITY: Record<QualityName, Quality> = {
-  low: { scale: 0.7, msaa: 0, shadow: 1024, sky: 512, skySteps: 36, blurTaps: 0, rays: false, reflect: false, ssr: false, density: 0.45 },
-  medium: { scale: 0.85, msaa: 2, shadow: 2048, sky: 512, skySteps: 48, blurTaps: 6, rays: true, reflect: false, ssr: false, density: 0.75 },
-  high: { scale: 1, msaa: 4, shadow: 4096, sky: 1024, skySteps: 72, blurTaps: 14, rays: true, reflect: true, ssr: true, density: 1 },
-  ultra: { scale: 1.25, msaa: 4, shadow: 4096, sky: 1024, skySteps: 96, blurTaps: 20, rays: true, reflect: true, ssr: true, density: 1.25 },
+  low: { lowKit: true, smallCanvas: true, scale: 0.7, msaa: 0, shadow: 1024, sky: 512, skySteps: 36, blurTaps: 0, rays: false, reflect: false, ssr: false, density: 0.45 },
+  medium: { lowKit: true, smallCanvas: false, scale: 0.85, msaa: 2, shadow: 2048, sky: 512, skySteps: 48, blurTaps: 6, rays: true, reflect: false, ssr: false, density: 0.75 },
+  high: { lowKit: false, smallCanvas: false, scale: 1, msaa: 4, shadow: 4096, sky: 1024, skySteps: 72, blurTaps: 22, rays: true, reflect: true, ssr: true, density: 1 },
+  ultra: { lowKit: false, smallCanvas: false, scale: 1.25, msaa: 4, shadow: 4096, sky: 1024, skySteps: 96, blurTaps: 30, rays: true, reflect: true, ssr: true, density: 1.25 },
 };
 
 const VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
@@ -68,18 +70,35 @@ void main(){
     vec2 e = smoothstep(vec2(0.0), vec2(0.07), huv)*smoothstep(vec2(1.0), vec2(0.93), huv);
     vec4 hc = textureLod(tColor, huv, 0.0);
     // The road itself already reflects its own walls analytically.
-    if(abs(hc.a-0.75)<0.03) return;
+    if(hc.a > 0.55 && hc.a < 0.80) return;
     vec3 sky = textureLod(uSky, normalize(vec3(R.x, max(R.y,0.02), R.z)), 4.0).rgb;
     gl_FragColor = vec4(min(hc.rgb, vec3(10.0))-min(sky, vec3(2.0))*0.45, F*e.x*e.y*smoothstep(220.0,60.0,t));
   }
 }`;
+/** Ambient occlusion from depth alone, half resolution: seats ships, stands and barriers on what they touch. */
+const AO = /* glsl */ `
+varying vec2 vUv; uniform sampler2D tDepth; uniform mat4 uInvP; uniform vec2 uRes; uniform float uProj;
+vec3 vpos(vec2 uv){ float z = textureLod(tDepth, uv, 0.0).r; vec4 p = uInvP*vec4(uv*2.0-1.0, z*2.0-1.0, 1.0); return p.xyz/p.w; }
+void main(){
+  vec3 P = vpos(vUv); float dist = -P.z; if(dist > 420.0){ gl_FragColor = vec4(1.0); return; }
+  vec2 px = 1.0/uRes; vec3 r = vpos(vUv+vec2(px.x,0.0))-P, l = P-vpos(vUv-vec2(px.x,0.0)), u = vpos(vUv+vec2(0.0,px.y))-P, b = P-vpos(vUv-vec2(0.0,px.y));
+  vec3 N = normalize(cross(abs(r.z)<abs(l.z)?r:l, abs(u.z)<abs(b.z)?u:b));
+  float R = mix(1.6, 7.0, smoothstep(12.0, 160.0, dist)); float rp = clamp(R*uProj/dist, 3.0, 90.0);
+  float a0 = fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(0.06711056,0.00583715))))*6.2832; float occ = 0.0;
+  for(int i=0;i<12;i++){ float f = (float(i)+0.5)/12.0; float a = a0 + float(i)*2.39996; vec2 o = vec2(cos(a), sin(a))*rp*sqrt(f)*px;
+    vec3 v = vpos(vUv+o)-P; float d2 = dot(v,v); occ += max(dot(v,N) - 0.02*R - dist*0.0006, 0.0)/(d2+0.12*R)*smoothstep(R*R*2.2, 0.0, d2); }
+  gl_FragColor = vec4(vec3(clamp(1.0 - occ*R*0.16, 0.0, 1.0)), 1.0); }`;
 const SSR_APPLY = /* glsl */ `
-varying vec2 vUv; uniform sampler2D tColor; uniform sampler2D tSsr; uniform vec2 uTexel;
-void main(){ vec4 c = textureLod(tColor, vUv, 0.0); if(abs(c.a-0.75) > 0.03){ gl_FragColor = c; return; }
+varying vec2 vUv; uniform sampler2D tColor; uniform sampler2D tSsr; uniform sampler2D tAo; uniform vec2 uTexel;
+void main(){ vec4 c = textureLod(tColor, vUv, 0.0);
+  float ao = 0.0; for(int y=0;y<4;y++) for(int x=0;x<4;x++) ao += textureLod(tAo, vUv+(vec2(float(x),float(y))-1.5)*uTexel, 0.0).r; ao *= 0.0625;
+  // Light sources and sunlit highlights keep their full strength.
+  c.rgb *= mix(1.0, ao, 0.78*(1.0-smoothstep(0.9, 2.6, max(c.r,max(c.g,c.b)))));
+  if(abs(c.a-0.75) > 0.03){ gl_FragColor = c; return; }
   // Stretch vertically: rough surfaces smear reflections toward the viewer.
   vec3 a = vec3(0.0); float w = 0.0;
   for(int y=-3;y<=3;y++) for(int x=-1;x<=1;x++){ float k = exp(-float(y*y)*0.16-float(x*x)*0.5); vec4 s = textureLod(tSsr, vUv+vec2(float(x),float(y)*1.6)*uTexel, 0.0); a += s.rgb*s.a*k; w += k; }
-  gl_FragColor = vec4(max(c.rgb + a/w, c.rgb*0.62), 1.0); }`;
+  gl_FragColor = vec4(max(c.rgb + a/w*ao, c.rgb*0.62), c.a); }`;
 
 const DOWN = /* glsl */ `
 varying vec2 vUv; uniform sampler2D tColor; uniform vec2 uTexel; uniform float uFirst;
@@ -111,8 +130,8 @@ void main(){
   float ca = (0.0008 + 0.0026*uBoost)*r2*2.0;
   vec3 c = vec3(texture2D(tColor, vUv - q*ca).r, texture2D(tColor, vUv).g, texture2D(tColor, vUv + q*ca).b);
   vec3 bl = texture2D(tBloom, vUv).rgb;
-  c = mix(c, bl, 0.075 + 0.03*uBoost) + max(bl - 1.6, 0.0)*0.05;
-  c += texture2D(tRays, vUv).rgb*vec3(1.0,0.78,0.55)*0.26;
+  c = mix(c, bl, 0.075 + 0.03*uBoost) + max(bl - 1.6, 0.0)*0.03;
+  c += texture2D(tRays, vUv).rgb*vec3(1.0,0.78,0.55)*0.13;
   c *= uExposure;
   float lum = dot(c, vec3(0.2126,0.7152,0.0722));
   c = max(mix(vec3(lum), c, uSat), 0.0);
@@ -151,6 +170,7 @@ export class Post {
   private readonly ldr: THREE.WebGLRenderTarget;
   private readonly ssrRT: THREE.WebGLRenderTarget | null;
   private readonly litRT: THREE.WebGLRenderTarget | null;
+  private readonly aoRT: THREE.WebGLRenderTarget | null;
   private readonly rayRT: THREE.WebGLRenderTarget;
   private readonly down: THREE.WebGLRenderTarget[] = [];
   private readonly up: THREE.WebGLRenderTarget[] = [];
@@ -177,6 +197,7 @@ export class Post {
     this.rayRT = new THREE.WebGLRenderTarget(4, 4, half);
     this.ssrRT = q.ssr ? new THREE.WebGLRenderTarget(4, 4, half) : null;
     this.litRT = q.ssr ? new THREE.WebGLRenderTarget(4, 4, half) : null;
+    this.aoRT = q.ssr ? new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false, format: THREE.RedFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }) : null;
     this.ldr = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
     for (let i = 0; i < 6; i++) { this.down.push(new THREE.WebGLRenderTarget(4, 4, half)); if (i < 5) this.up.push(new THREE.WebGLRenderTarget(4, 4, half)); }
     const mk = (frag: string, uniforms: Record<string, unknown>, defines = {}) => new THREE.ShaderMaterial({
@@ -187,7 +208,8 @@ export class Post {
     this.m = {
       blur: mk(BLUR, { tColor: null, tDepth: null, uReproj: new THREE.Matrix4(), uShutter: 1, uRes: v2(), uCap: 0.055 }, { TAPS: Math.max(1, q.blurTaps) }),
       ssr: mk(SSR, { tColor: null, tDepth: null, uVP: new THREE.Matrix4(), uInvVP: new THREE.Matrix4(), uCam: new THREE.Vector3(), uRes: v2(), uSky: null }),
-      ssrApply: mk(SSR_APPLY, { tColor: null, tSsr: null, uTexel: v2() }),
+      ao: mk(AO, { tDepth: null, uInvP: new THREE.Matrix4(), uRes: v2(), uProj: 1 }),
+      ssrApply: mk(SSR_APPLY, { tColor: null, tSsr: null, tAo: null, uTexel: v2() }),
       down: mk(DOWN, { tColor: null, uTexel: v2(), uFirst: 0 }),
       up: mk(UP, { tColor: null, tBase: null, uTexel: v2(), uMix: 0.6 }),
       rays: mk(RAYS, { tColor: null, tDepth: null, uSun: v2(), uOn: 0 }),
@@ -204,6 +226,7 @@ export class Post {
     this.rayRT.setSize(Math.max(2, w >> 2), Math.max(2, h >> 2));
     this.ssrRT?.setSize(Math.max(2, w >> 1), Math.max(2, h >> 1));
     this.litRT?.setSize(w, h);
+    this.aoRT?.setSize(Math.max(2, w >> 1), Math.max(2, h >> 1));
     this.down.forEach((t, i) => t.setSize(Math.max(2, w >> (i + 1)), Math.max(2, h >> (i + 1))));
     this.up.forEach((t, i) => t.setSize(Math.max(2, w >> (i + 1)), Math.max(2, h >> (i + 1))));
   }
@@ -223,7 +246,12 @@ export class Post {
     r.render(scene, camera);
     let src: THREE.Texture = this.hdr.texture;
     this.vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    if (this.ssrRT && this.litRT) {
+    if (this.ssrRT && this.litRT && this.aoRT) {
+      const o = u('ao');
+      o.tDepth.value = this.hdr.depthTexture; o.uInvP.value.copy(camera.projectionMatrixInverse); o.uRes.value.set(this.aoRT.width, this.aoRT.height);
+      o.uProj.value = camera.projectionMatrix.elements[5] * this.aoRT.height * 0.5;
+      this.pass(this.m.ao, this.aoRT);
+      u('ssrApply').tAo.value = this.aoRT.texture;
       const s = u('ssr');
       s.tColor.value = src; s.tDepth.value = this.hdr.depthTexture; s.uVP.value.copy(this.vp); s.uInvVP.value.copy(this.vp).invert();
       s.uCam.value.setFromMatrixPosition(camera.matrixWorld); s.uRes.value.set(this.hdr.width, this.hdr.height); s.uSky.value = shared.uSky.value;
@@ -277,7 +305,7 @@ export class Post {
   }
 
   dispose() {
-    for (const t of [this.hdr, this.blurRT, this.ldr, this.rayRT, this.ssrRT, this.litRT, ...this.down, ...this.up]) t?.dispose();
+    for (const t of [this.hdr, this.blurRT, this.ldr, this.rayRT, this.ssrRT, this.litRT, this.aoRT, ...this.down, ...this.up]) t?.dispose();
     for (const m of Object.values(this.m)) m.dispose();
   }
 }

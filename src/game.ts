@@ -44,9 +44,16 @@ export class Game {
   private readonly listener: ListenerState = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, fx: 0, fy: 0, fz: -1, ux: 0, uy: 1, uz: 0 };
   private charging = false;
   private passed: number[] = [];
-  private slowFrames = 0;
-  private fastFrames = 0;
+  private readonly deltas = new Float32Array(90);
+  private deltaN = 0;
+  private target = 1000 / 60;
   private avg = 8;
+  private late = 0;
+  private onTime = 0;
+  private patience = 10000;
+  private trial = false;
+  private resultsAt = 0;
+  private boostHeld = false;
   private bestBefore = 0;
   private newBest = false;
   private shown = 0;
@@ -110,6 +117,7 @@ export class Game {
   changeHull() { this.newWorld(); this.fade = 0.55; }
 
   private newWorld() {
+    if (this.charging) this.audio.play('rechargeLoopStop');
     this.world = new World(this.track, { seed: this.seed++, hull: this.settings.hull, difficulty: this.settings.difficulty, assist: this.settings.assist });
     this.stage.attach(this.world);
     this.finishT = -1; this.count = 9; this.hurt = 0; this.charging = false; this.online = false;
@@ -124,6 +132,7 @@ export class Game {
     this.ui.race();
     this.ui.hudVisible(false);
     this.audio.setMusic('none', 0.3);
+    this.audio.setMusicIntensity(0.25);
     this.state = 'intro'; this.t = skipIntro ? INTRO : 0;
   }
 
@@ -133,7 +142,7 @@ export class Game {
     this.audio.setPaused(true);
     this.ui.settings(this.settings, true, this.stage.gpu, () => this.resume());
   }
-  resume() { this.paused = false; this.audio.setPaused(false); }
+  resume() { this.paused = false; this.audio.setPaused(false); this.boostHeld = true; }
 
   private action(a: Action) {
     if (a === 'mute') { this.settings.master = this.settings.master > 0 ? 0 : 0.8; this.applySettings(); saveSettings(this.settings); return; }
@@ -144,10 +153,15 @@ export class Game {
       if (a === 'ok' && this.state === 'intro') this.t = INTRO;
       return;
     }
+    // Boost and accelerate double as confirm, so ignore a press carried over the finish line.
+    if (this.state === 'results' && a === 'ok' && performance.now() - this.resultsAt < 900) return;
     if (a === 'pause' || a === 'back') this.ui.nav('back');
     else if (a === 'restart') { if (this.state === 'results') this.toRace(true); }
     else if (a !== 'view') this.ui.nav(a);
   }
+
+  /** The title screen shows the player's ship twice as often as anyone else. */
+  private shotPlayer() { return Math.floor(this.stage.time / 6) % 3 !== 2; }
 
   openSettings() { this.ui.settings(this.settings, false, this.stage.gpu, () => {}); }
 
@@ -158,23 +172,40 @@ export class Game {
     if (this.manual) { this.last = now; return; }
     const dt = clamp((now - this.last) / 1000, 0, 0.1);
     this.last = now;
-    if (dt > 0) { this.frame(dt); this.adapt(dt * 1000); }
+    if (dt > 0) { this.adapt(dt * 1000); this.frame(dt); }
   };
 
   /** Drops resolution when frames run long and restores it when there is headroom. */
   private adapt(ms: number) {
-    if (!this.settings.adaptive || document.hidden) return;
-    this.avg += (Math.min(ms, 60) - this.avg) * 0.05;
-    const st = this.stage;
-    if (this.avg > 17.8 && st.adaptive > 0.5) { if (++this.slowFrames > 40) { st.adaptive = Math.max(0.5, st.adaptive - 0.1); this.slowFrames = 0; this.fastFrames = 0; this.resize(); } }
-    else this.slowFrames = 0;
-    if (this.avg < 11 && st.adaptive < 1) { if (++this.fastFrames > 600) { st.adaptive = Math.min(1, st.adaptive + 0.1); this.fastFrames = 0; this.resize(); } }
-    else this.fastFrames = 0;
+    if (!this.settings.adaptive || document.hidden || this.paused) return;
+    const st = this.stage, d = this.deltas;
+    d[this.deltaN++ % d.length] = ms;
+    if (this.deltaN % d.length === 0) {
+      // The quickest frames reveal the display's refresh interval; never chase more than 120 fps or settle for under 60.
+      const p = Float32Array.from(d).sort()[Math.floor(d.length * 0.1)];
+      this.target = clamp(p, 1000 / 120, 1000 / 58);
+    }
+    this.avg += (Math.min(ms, 60) - this.avg) * Math.min(1, ms / 350);
+    if (this.avg > this.target * 1.18 && st.adaptive > 0.5) {
+      this.onTime = 0;
+      if ((this.late += ms) > 600) {
+        if (this.trial) this.patience = Math.min(this.patience * 2, 160000);
+        this.trial = false;
+        this.late = 0; this.avg = this.target;
+        st.adaptive = Math.max(0.5, st.adaptive - 0.1);
+        this.resize();
+      }
+    } else {
+      this.late = 0;
+      if (st.adaptive < 1 && (this.onTime += ms) > this.patience) { this.onTime = 0; this.trial = true; st.adaptive = Math.min(1, st.adaptive + 0.1); this.resize(); }
+    }
   }
 
   frame(dt: number) {
     const w = this.world;
     const inp = this.input.poll();
+    // After a pause, boost must be released before it counts again.
+    if (this.boostHeld) { if (inp.boost) inp.boost = false; else this.boostHeld = false; }
     let alpha = 1;
     let mode: CameraMode = 'chase';
     this.fade = Math.min(1, this.fade + dt * 2.8);
@@ -185,7 +216,7 @@ export class Game {
     else if (this.state === 'intro') {
       this.t += dt; mode = 'grid';
       Object.assign(w.input, inp);
-      if (this.t >= INTRO) { this.state = 'race'; w.start(); this.stage.rig.snap(w.player); this.ui.hudVisible(true); this.audio.setMusic('race', 0.4); mode = 'chase'; }
+      if (this.t >= INTRO) { this.state = 'race'; w.start(); this.stage.rig.snap(w.player); this.ui.hudVisible(true); this.audio.setMusic('race', 0.4); mode = 'chase'; if (!this.manual && !document.hasFocus()) this.pause(); }
     } else if (!this.paused) {
       Object.assign(w.input, inp);
       alpha = w.advance(dt);
@@ -202,6 +233,7 @@ export class Game {
         if (this.finishT > 1.6) mode = 'live';
         if (this.finishT > 2.6 && this.state === 'race') {
           this.state = 'results';
+          this.resultsAt = performance.now();
           this.newBest = this.bestBefore === 0 || w.player.bestLap < this.bestBefore;
           this.shown = w.ships.filter((s) => s.finished).length;
           this.ui.results(w, this.newBest);
@@ -216,7 +248,7 @@ export class Game {
     }
 
     this.stage.render(w, alpha, this.paused ? 1e-6 : dt, {
-      mode, t: clamp(this.t / INTRO, 0, 0.9999), blur: this.paused ? 0 : this.settings.blur, hurt: this.hurt, fade: this.fade, showroomShift: -2.0,
+      mode, t: clamp(this.t / INTRO, 0, 0.9999), blur: this.paused ? 0 : this.settings.blur, hurt: this.hurt, fade: this.fade, showroomShift: 0, offset: this.state === 'title' ? 0.17 : this.state === 'garage' || this.state === 'results' ? 0.2 : 0, focus: this.state !== 'title' || this.shotPlayer(),
     });
     this.sparkle(dt);
     this.sound(dt, mode);

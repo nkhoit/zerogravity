@@ -479,50 +479,61 @@ def blades(b, mat, c, r0, r1, n, y0, y1, twist, th, sx=1.0, sz=1.0, p=2.0, mirro
         b.add(mat, V, F, mirror)
 
 
-def nozzle(b, c, R, sx=1.0, sz=1.0, n=2.0, petals=16, length=0.42, barrel=0.35, mirror=True, blades_n=11, k=36, turn=0.0, ribs=3, rods=True, rails=True):
-    """Variable-area exhaust. c = centre of the exit plane; the engine extends towards +Y."""
-    L = length
-    kw = dict(sx=sx, sz=sz, n=n, mirror=mirror)
-    ik = dict(kw, k=k)
-    w = [(1.13 * R, L + barrel)]
-    for i in range(ribs):
-        y = L + barrel - barrel * (i + 0.35) / ribs
-        g = barrel / ribs * 0.22
-        w += [(1.13 * R, y + g), (1.21 * R, y + g * 0.6), (1.21 * R, y - g * 0.6), (1.13 * R, y - g)]
-    w += [(1.13 * R, L + 0.01), (1.23 * R, L + 0.005), (1.25 * R, L - 0.015), (1.25 * R, L - 0.05), (1.22 * R, L - 0.065), (1.08 * R, L - 0.065)]
-    revolve(b, "Metal", c, w, k=k + 6, **kw)
-    outer = Rev(c, [(0, 1.035 * R), (L * 0.35, 1.12 * R), (L * 0.75, 1.185 * R), (L - 0.05, 1.195 * R)], sx, sz, n)
-    inner = Rev(c, [(0.02, 0.965 * R), (L * 0.4, 1.035 * R), (L, 1.09 * R)], sx, sz, n)
+class Bell(Surf):
+    """Exhaust skin: u = angle, s = distance ahead of the exit plane. The section morphs from
+    `front` to `exit` (each sx, sz, superellipse exponent) along a (y, r, blend) table."""
+
+    def __init__(self, c, table, front, exit):
+        table = sorted(table)
+        self.y = np.array([q[0] for q in table], float)
+        self.rt = np.array([q[1:] for q in table], float)
+        self.c, self.front, self.exit = np.array(c, float), front, exit
+        self.period = 2 * math.pi
+        self.range = (self.y[0], self.y[-1])
+        self.orient(self.y.mean())
+
+    def __call__(self, u, s):
+        u, s = np.broadcast_arrays(np.asarray(u, float), np.asarray(s, float))
+        rt = makima(self.y, self.rt, s.ravel()).reshape(s.shape + (2,))
+        k = np.clip(rt[..., 1:], 0, 1)
+        d = (unit_ring(u, *self.front) * (1 - k) + unit_ring(u, *self.exit) * k) * rt[..., :1]
+        return np.stack([self.c[0] + d[..., 0], self.c[1] + s, self.c[2] + d[..., 1]], -1)
+
+
+def nozzle(b, c, R, root, length, exit=(1.0, 1.0, 2.0), front=(1.0, 1.0, 2.0), petals=9, rings=2, mirror=True, k=40):
+    """Smooth convergent exhaust with a stepped plasma bore. c = centre of the exit plane, R = mean
+    exit radius, root = radius where it leaves the engine, length = root to exit along +Y."""
+    T = length
+    mean = np.linalg.norm(unit_ring(np.linspace(0, 2 * math.pi, 720, endpoint=False), *exit), axis=1).mean()
+    exit = (exit[0] / mean, exit[1] / mean, exit[2])
+    tip = 1.075 * R
+    prof = [(y * T, tip + (root - tip) * q, 1 - m) for y, q, m in (
+        (0, 0, 0), (0.12, 0.12, 0), (0.32, 0.42, 0.12), (0.55, 0.76, 0.5), (0.78, 0.96, 0.9), (1, 1, 1))]
+    skin_ = Bell(c, prof, front, exit)
+    under = Bell(c, [(y, r - 0.045 * R, m) for y, r, m in prof], front, exit)
+    a = np.linspace(0, 2 * math.pi, k, endpoint=False)
+    skin(b, "Metal", skin_, 0.80 * T, T, 0.12, (False, False), mirror, a)
+    skin(b, "Carbon", under, 0.03 * T, 0.84 * T, 0.16, (False, False), mirror, a)
     st = 2 * math.pi / petals
-    th = 0.05 * R
     for i in range(petals):
-        a = i * st + turn
-        panel(b, "Metal", outer, [(0, a + st * 0.13), (0.3, a + st * 0.055), (1, a + st * 0.05)], [(0, a + st * 0.87), (0.3, a + st * 0.945), (1, a + st * 0.95)], 0.0, L - 0.06, 0.0, 0.008, -th, back=True, mirror=mirror, ds=L / 2, nu=1 if petals > 15 else 2)
-        if rails:
-            panel(b, "Metal", outer, a + st * 0.36, a + st * 0.64, L * 0.12, L - 0.085, (0.012, 0.03), 0.006, -0.004, mirror=mirror, ds=L, nu=1)
-        panel(b, "Carbon", inner, a - st * 0.3, a + st * 0.3, 0.025, L - 0.08, 0.0, 0.004, -th * 0.6, mirror=mirror, ds=L, nu=1)
-    revolve(b, "Carbon", c, [(0.9 * R, 0.62 * L), (0.97 * R, 0.62 * L - 0.02), (1.04 * R, 0.62 * L), (1.09 * R, L)][::-1], **ik)
-    lip = [(0.93, 0.10 * L + 0.05), (0.95, 0.10 * L + 0.03), (0.985, 0.10 * L + 0.05), (1.0, 0.55 * L)]
-    revolve(b, "Metal", c, [(q * R, y) for q, y in lip[::-1]] + [(0.925 * R, 0.10 * L + 0.09)], **ik)
-    liner = [(0.925 * R, 0.10 * L + 0.09)]
-    for i in range(3):
-        y = 0.10 * L + 0.09 + (0.86 * L - 0.10 * L - 0.09) * i / 3
-        g = (0.86 * L - 0.10 * L - 0.09) / 3
-        q = (0.925 - 0.025 * (i + 1)) * R
-        liner += [(q, y + g * 0.15), (q, y + g * 0.7), (q + 0.02 * R, y + g * 0.75), (q + 0.02 * R, y + g)]
-    revolve(b, "Carbon", c, liner + [(0.80 * R, 0.86 * L)], **ik)
-    revolve(b, "Nozzle", c, [(0.845 * R, 0.86 * L), (0.80 * R, 0.86 * L), (0.78 * R, 0.90 * L), (0.78 * R, 1.0 * L)], **ik)
-    revolve(b, "Carbon", c, [(0.80 * R, 0.96 * L), (0.77 * R, 1.35 * L)], **ik)
-    revolve(b, "Nozzle", c, [(0.775 * R, 1.3 * L), (0.55 * R, 1.33 * L), (0.24 * R, 1.33 * L)], **ik)
-    revolve(b, "Metal", c, [(0.012 * R, 0.52 * L), (0.10 * R, 0.56 * L), (0.20 * R, 0.72 * L), (0.27 * R, 0.96 * L), (0.29 * R, 1.12 * L), (0.29 * R, 1.34 * L)][::-1], cap=-1, **ik)
-    revolve(b, "Nozzle", c, [(0.285 * R, 1.10 * L), (0.325 * R, 1.09 * L), (0.325 * R, 1.05 * L), (0.28 * R, 1.03 * L)], **ik)
-    blades(b, "Metal", c, 0.27 * R, 0.80 * R, blades_n, 1.02 * L, 1.24 * L, 0.32, 0.05 * R, sx, sz, n, mirror)
-    if rods:
-        for i in range(0, petals, 2):
-            q = unit_ring(np.array([(i + 0.5) * st + turn]), sx, sz, n)[0]
-            p0 = (c[0] + q[0] * 1.24 * R, c[1] + L + barrel * 0.72, c[2] + q[1] * 1.24 * R)
-            p1 = (c[0] + q[0] * 1.17 * R, c[1] + L * 0.55, c[2] + q[1] * 1.17 * R)
-            pipe(b, "Metal", [p0, p1], 0.03 * R, 8, mirror=mirror)
+        o = math.pi / 2 + (i - 0.5) * st
+        panel(b, "Metal", skin_, o + st * 0.022, o + st * 0.978, 0.035 * T, 0.785 * T, 0.0, 0.005, -0.03 * R, mirror=mirror, ds=T * 0.15, nu=max(4, round(k / petals)))
+
+    kw = dict(sx=exit[0], sz=exit[1], n=exit[2], k=k, mirror=mirror)
+    lip = [(1.06, 0.055 * T), (1.105, 0.05 * T), (1.12, 0.032 * T), (1.11, 0.012 * T), (1.07, 0.0), (1.02, 0.0), (0.985, 0.012 * T), (0.965, 0.04 * T)]
+    revolve(b, "Metal", c, [(q * R, y) for q, y in lip], **kw)
+    # Bore: dark convergent walls, each step ending in a thin emissive ring facing aft.
+    core, w, D = 0.56, 0.04, min(1.9 * R, 0.86 * T)
+    r0, y0 = 0.965, 0.04 * T
+    for i in range(rings):
+        f = (i + 1) / (rings + 1)
+        r1, y1 = 0.965 + (core - 0.965) * f, 0.04 * T + (D - 0.04 * T) * f * 0.8
+        ym = (y0 + y1) / 2
+        revolve(b, "Metal" if i == 0 else "Carbon", c, [(r0 * R, y0), ((r0 * 0.42 + (r1 + w) * 0.58) * R, ym), ((r1 + w) * R, y1)], **kw)
+        revolve(b, "Nozzle", c, [((r1 + w) * R, y1), (r1 * R, y1 + 0.012 * T), (r1 * R, y1 + 0.03 * T)], **kw)
+        r0, y0 = r1, y1 + 0.03 * T
+    revolve(b, "Carbon", c, [(r0 * R, y0), (core * R, (y0 + D) / 2), (core * R, D * 0.94)], **kw)
+    revolve(b, "Nozzle", c, [(core * R, D * 0.94), (core * 0.93 * R, D * 0.99), (core * 0.6 * R, D * 1.04), (core * 0.25 * R, D * 1.06), (0.01 * R, D * 1.065)], cap=-1, **kw)
 
 
 def intake(b, surf, s_lip, wall=0.12, depth=0.7, fan=True, mirror=True, lip="Paint"):

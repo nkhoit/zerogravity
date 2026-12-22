@@ -20,7 +20,7 @@ export const LIVERIES: Livery[] = [
 ];
 
 /** Top-down livery sheet, 5 m by 8 m: number, stripes, panel lines and stencils on transparent. */
-function liveryTexture(l: Livery, name: string): THREE.CanvasTexture {
+export function liveryTexture(l: Livery, name: string): THREE.CanvasTexture {
   const W = 1280, H = 2048, k = W / 5;
   const c = document.createElement('canvas');
   c.width = W; c.height = H;
@@ -63,18 +63,18 @@ export class ShipView {
   private readonly mx = new THREE.Matrix4();
   private readonly local = new THREE.Matrix4();
   private readonly e = new THREE.Euler(0, 0, 0, 'YXZ');
-  private readonly owned: { dispose(): void }[] = [];
 
-  constructor(gltf: GLTF, hull: Hull, livery: Livery, team: string) {
+  constructor(gltf: GLTF, hull: Hull, livery: Livery, tex: THREE.Texture) {
     this.glow = new THREE.Color(livery.glow);
     const root = gltf.scene.getObjectByName(hull)!;
-    const tex = liveryTexture(livery, team);
-    this.owned.push(tex);
+
     const uni = { tLiv: { value: tex }, uTun: this.tunnel, uS: this.trackS, uHeat: this.heat };
     const lit = {
       env: 'radiance *= 1.0 - 0.8 * uTun; irradiance *= 1.0 - 0.75 * uTun;',
       final: `{ float r = 0.5 + 0.5 * cos((uS + 2.0 - 8.0) * 6.2832 / 16.0); vec3 up = normalize((vec4(normal,0.0)*viewMatrix).xyz);
-        outgoingLight += diffuseColor.rgb * uTun * (0.35 + 0.65*max(up.y,0.0)) * (vec3(1.0,0.62,0.33) * (0.3 + 2.4*r*r) + vec3(0.12,0.3,0.4)); }`,
+        outgoingLight += diffuseColor.rgb * uTun * (0.35 + 0.65*max(up.y,0.0)) * (vec3(1.0,0.62,0.33) * (0.12 + 3.6*pow(r,5.0)) + vec3(0.12,0.3,0.4));
+        // Soft fill from the camera side keeps the livery readable against the sun.
+        outgoingLight += diffuseColor.rgb * vec3(0.24,0.25,0.28) * max(dot(normal, normalize(vViewPosition)), 0.0) * vColor.r; }`,
       fPars: 'uniform sampler2D tLiv; uniform float uTun; uniform float uS; uniform float uHeat; varying vec2 vLuv;',
       vPars: 'varying vec2 vLuv;', vMain: 'vLuv = vec2(uv.x, 1.0 - uv.y);',
     };
@@ -108,7 +108,7 @@ export class ShipView {
       Nozzle: patch(new THREE.MeshBasicMaterial({ color: this.glow.clone().lerp(new THREE.Color(1, 1, 1), 0.35) }), {
         key: 'ship-nozzle', blurMask: 0, uniforms: uni, fPars: 'uniform float uHeat;', final: 'outgoingLight *= 2.2 + 9.0 * uHeat;' }),
     };
-    this.owned.push(...Object.values(mats));
+
     root.traverse((o) => {
       const mesh = o as THREE.Mesh;
       if (mesh.isMesh) {
@@ -143,10 +143,6 @@ export class ShipView {
     this.tunnel.value = track.tunnelAmount(pose.dist);
     this.trackS.value = pose.dist;
     this.heat.value = 0.25 * Math.min(1, (ship.u * KMH) / 1100) + ship.boostLevel;
-  }
-
-  dispose() {
-    for (const o of this.owned) o.dispose();
   }
 }
 /** The model's belly is at y=0; ride height is measured to its centre. */

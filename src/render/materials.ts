@@ -24,6 +24,8 @@ export function structMaterial(bent: boolean): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, envMapIntensity: 1 });
   return patch(m, {
     key: bent ? 'struct-bent' : 'struct',
+    // The road reflects its own barriers analytically; this value tells screen-space reflections to leave them alone.
+    blurMask: bent ? 0.65 : undefined,
     vPars: `attribute float aMat; varying float vMat; ${bent ? 'attribute vec4 aTrk; varying vec4 vTrk;' : ''}`,
     vMain: `vMat = aMat; ${bent ? 'vTrk = aTrk;' : ''}`,
     fPars: `varying float vMat; ${bent ? 'varying vec4 vTrk;' : ''}`,
@@ -31,7 +33,8 @@ export function structMaterial(bent: boolean): THREE.MeshStandardMaterial {
     surface: STRUCT_SURF,
     env: bent ? 'float zo = 1.0 - 0.86 * vTrk.w; radiance *= zo; irradiance *= zo;' : undefined,
     final: bent ? `{ float r = 0.5 + 0.5 * cos((vTrk.y - 8.0) * 6.2832 / 16.0);
-      outgoingLight += diffuseColor.rgb * vTrk.w * (vec3(1.0,0.62,0.33) * (0.35 + 1.1 * r * r) + vec3(0.1,0.3,0.4)) * vColor.r; }` : undefined,
+      outgoingLight *= 1.0 - 0.35 * vTrk.w;
+      outgoingLight += diffuseColor.rgb * vTrk.w * (vec3(1.0,0.56,0.26) * (0.03 + 1.9 * pow(r, 7.0)) + vec3(0.03,0.085,0.12)) * vColor.r; }` : undefined,
   });
 }
 
@@ -40,6 +43,7 @@ export function lightMaterial(bent: boolean): THREE.MeshBasicMaterial {
   const m = new THREE.MeshBasicMaterial({ vertexColors: true });
   return patch(m, {
     key: bent ? 'light-bent' : 'light',
+    blurMask: bent ? 0.65 : undefined,
     vPars: bent ? 'attribute vec4 aTrk; varying vec4 vTrk;' : '',
     vMain: bent ? 'vTrk = aTrk;' : '',
     fPars: bent ? 'varying vec4 vTrk;' : '',
@@ -62,7 +66,7 @@ export function facadeMaterial(): THREE.MeshStandardMaterial {
       gGlass = mix(e.x * e.y, 0.72, far);
       vec2 bid = floor(vWp.xz / 260.0);
       float h = zgHash(gCell + bid * 17.0), h2 = zgHash(gCell.yy * 0.37 + bid * 3.1);
-      gLit = mix(step(0.94 - h2 * 0.10, h), 0.09, far) * gGlass;
+      gLit = mix(step(0.94 - h2 * 0.10, h), 0.05, far) * gGlass * smoothstep(1500.0, 300.0, distance(vWp, cameraPosition));
       vec3 glassCol = mix(vec3(0.018,0.034,0.050), vec3(0.045,0.080,0.105), h * 0.5);
       diffuseColor.rgb *= mix(vec3(0.30,0.30,0.30), glassCol, gGlass);`,
     surface: 'roughnessFactor = mix(0.42, 0.07 + 0.10 * far, gGlass); metalnessFactor = 0.0;',

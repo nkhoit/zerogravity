@@ -52,7 +52,7 @@ class Builder {
 
 const ROAD_PARS = /* glsl */ `
 varying vec4 vTrk; varying vec2 vCrv; varying vec3 vTan;
-float gRough; float gWall; vec3 gWallCol;
+float gRough; float gWall; vec3 gWallCol; vec3 gStud;
 float ln(float x, float w, float f){ float a = max(w, f); return (1.0 - smoothstep(a - f*0.7, a + f*0.7, abs(x))) * min(1.0, w / a); }
 float strip(float h, float c, float w, float blur){ float q = (h - c) / (w + blur); return exp(-q*q) * w / (w + blur); }
 `;
@@ -64,11 +64,16 @@ const ROAD_COLOR = /* glsl */ `
   float nA = texture(uNoise, np).r, nB = texture(uNoise, vec3(d*0.9, s*0.9, 0.2)).a, nC = texture(uNoise, vec3(d*0.33, s*0.012, 0.7)).g;
   float lane = floor((d + hw) / (hw * 0.6667)); float slab = floor(s / 14.0 + lane * 0.5);
   float tint = zgHash(vec2(slab, lane));
-  vec3 road = vec3(0.050, 0.054, 0.062) * (0.72 + 0.4*tint + 0.35*(nA-0.5) + 0.30*(nB-0.5));
+  // Resurfaced stretches: each few hundred metres has its own tone and polish.
+  float zone = texture(uNoise, vec3(s * 0.00061, 0.13, 0.77)).r, patchy = smoothstep(0.40, 0.62, texture(uNoise, vec3(d * 0.035, s * 0.0065, 0.55)).r);
+  vec3 road = mix(vec3(0.034, 0.040, 0.050), vec3(0.074, 0.073, 0.074), smoothstep(0.36, 0.64, zone)) * (0.78 + 0.34*tint + 0.35*(nA-0.5) + 0.30*(nB-0.5));
+  road *= mix(1.0, 0.72, patchy);
   // Rubberless racing line: exhaust scorch and polish down the middle of the lanes.
   float scorch = smoothstep(0.42, 0.66, nC) * smoothstep(hw - 2.0, hw - 6.0, ad);
   road *= 1.0 - 0.30*scorch;
-  gRough = mix(0.30, 0.50, nA) + 0.12*(nB-0.5) - 0.13*scorch + 0.05*tint;
+  gRough = mix(0.46, 0.20, patchy) + 0.16*(nA-0.5) + 0.12*(nB-0.5) - 0.10*scorch + 0.05*tint;
+  // Flush lights along the lane edges.
+  { float q = (fract(s / 12.0) - 0.5) * 12.0; float e2 = ln(ad - (hw - 2.9), 0.09, fd) * smoothstep(0.62 + fs, 0.62 - fs, abs(q)); gStud = mix(vec3(1.0,0.86,0.62), vec3(1.0,0.32,0.08), step(0.0016, abs(vCrv.x))) * e2 * 3.6; }
   float seamS = ln((fract(s / 14.0 + lane * 0.5) - 0.5) * 14.0, 0.05, fs);
   float seamD = max(ln(d - hw*0.3333, 0.04, fd), ln(d + hw*0.3333, 0.04, fd));
   float seam = max(seamS, seamD);
@@ -137,7 +142,8 @@ const ROAD_ENV = /* glsl */ `
 const ROAD_FINAL = /* glsl */ `
   outgoingLight += gWallCol;
   { float tn = vTrk.w; float rib = 0.5 + 0.5*cos((s - 8.0) * 6.2832 / 16.0);
-    outgoingLight += diffuseColor.rgb * tn * (vec3(1.0,0.62,0.33) * (0.5 + 1.5*rib*rib) + vec3(0.10,0.30,0.38));
+    outgoingLight += diffuseColor.rgb * tn * (vec3(1.0,0.58,0.28) * (0.10 + 4.2*pow(rib,7.0)) + vec3(0.10,0.26,0.36));
+    outgoingLight += gStud;
     float ex = hw - ad; outgoingLight += diffuseColor.rgb * (vec3(1.0,0.22,0.06) * 1.6 / (1.0 + ex*ex*0.8) + vec3(0.30,0.8,1.0) * 2.2 / (1.0 + ex*ex*3.0)); }
 `;
 

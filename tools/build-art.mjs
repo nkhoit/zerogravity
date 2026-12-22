@@ -15,7 +15,7 @@ function find() {
 }
 const blender = find();
 const only = process.argv.slice(2);
-for (const name of only.length ? only : ['ships', 'world']) {
+for (const name of only.length ? only : ['ships', 'world', 'world_low']) {
   console.log(`Building ${name} with ${blender}`);
   const r = spawnSync(blender, ['--background', '--factory-startup', '--python', join('art', 'blender', `${name}.py`)], { stdio: 'inherit' });
   if (r.status !== 0) { console.error(`${name} failed`); process.exit(r.status ?? 1); }

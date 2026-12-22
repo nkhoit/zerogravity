@@ -3,7 +3,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import type { Pose } from '../sim/ship.ts';
 import type { Track } from '../sim/track.ts';
-import type { World } from '../sim/world.ts';
+import { RIVALS } from '../sim/world.ts';
+import type { Hull, World } from '../sim/world.ts';
 import { ChaseRig, Director } from './camera.ts';
 import { Plumes, Sparks, Streaks, Trails, Underglow } from './fx.ts';
 import { makeNoise3D, shared, SUN_COLOR, SUN_DIR } from './glsl.ts';
@@ -11,7 +12,7 @@ import { readKit } from './kit.ts';
 import { Post, QUALITY } from './post.ts';
 import type { Quality, QualityName } from './post.ts';
 import { Scenery } from './scenery.ts';
-import { LIVERIES, ShipView } from './shipView.ts';
+import { LIVERIES, liveryTexture, ShipView } from './shipView.ts';
 import { Sky } from './sky.ts';
 import { buildTrack } from './trackMesh.ts';
 import { Water } from './water.ts';
@@ -20,7 +21,12 @@ const REFLECT_LAYER = 2;
 const SHADOW_HALF = 170;
 
 export type CameraMode = 'chase' | 'live' | 'grid' | 'showroom';
-export interface FrameOptions { mode: CameraMode; t: number; blur: number; hurt: number; fade: number; showroomShift: number }
+export interface FrameOptions { mode: CameraMode; t: number; blur: number; hurt: number; fade: number; showroomShift: number;
+  /** Slides the picture sideways, as a fraction of its width, to leave room for a menu. */
+  offset: number;
+  /** Live shots stay on the player instead of roaming the field. */
+  focus: boolean;
+}
 
 export class Stage {
   readonly renderer: THREE.WebGLRenderer;
@@ -50,6 +56,10 @@ export class Stage {
   private ships!: GLTF;
   private readonly track: Track;
   private readonly throttle: number[] = [];
+  private readonly cache = new Map<string, ShipView>();
+  private readonly liveries: THREE.Texture[] = [];
+  private frameNo = 0;
+  private aspect = 16 / 9;
   private lastMode: CameraMode | null = null;
   private readonly right = new THREE.Vector3();
   private readonly upv = new THREE.Vector3();
@@ -80,9 +90,10 @@ export class Stage {
     const both = () => progress(0.05 + 0.35 * (a * 0.45 + b * 0.55), 'Loading machines');
     const [ships, world] = await Promise.all([
       loader.loadAsync('./models/ships.glb', (e) => { a = e.total ? e.loaded / e.total : 0; both(); }),
-      loader.loadAsync('./models/world.glb', (e) => { b = e.total ? e.loaded / e.total : 0; both(); }),
+      loader.loadAsync(st.quality.lowKit ? './models/world_low.glb' : './models/world.glb', (e) => { b = e.total ? e.loaded / e.total : 0; both(); }),
     ]);
     st.ships = ships;
+    LIVERIES.forEach((l, i) => st.liveries.push(liveryTexture(l, i === 0 ? 'Zerogravity' : RIVALS[i - 1].team)));
     await st.sky.bake(st.renderer, (f) => progress(0.4 + f * 0.25, 'Painting the sky'));
     const pm = new THREE.PMREMGenerator(st.renderer);
     st.scene.environment = pm.fromCubemap(st.sky.target.texture as unknown as THREE.CubeTexture).texture;
@@ -110,15 +121,27 @@ export class Stage {
     return st;
   }
 
-  /** Compile shaders for the current world before it is first shown. */
+  /** Compile every shader and upload every livery and hull up front, so no race starts with a hitch. */
   async warm() {
     await this.renderer.compileAsync(this.scene, this.camera);
+    for (const t of this.liveries) this.renderer.initTexture(t);
+    const all = (['lance', 'solstice', 'ironwake', 'nightjar'] as Hull[]).map((h) => this.view(h, 0));
+    const hidden = all.filter((v) => !this.views.includes(v));
+    for (const v of hidden) { v.group.visible = true; v.group.traverse((o) => { o.frustumCulled = false; }); this.scene.add(v.group); }
+    return () => { for (const v of hidden) { this.scene.remove(v.group); v.group.traverse((o) => { o.frustumCulled = true; }); } };
+  }
+
+  private view(hull: Hull, i: number): ShipView {
+    const key = `${hull}${i}`;
+    let v = this.cache.get(key);
+    if (!v) this.cache.set(key, (v = new ShipView(this.ships, hull, LIVERIES[i], this.liveries[i])));
+    return v;
   }
 
   attach(world: World) {
-    for (const v of this.views) { this.scene.remove(v.group); v.dispose(); }
-    if (this.trails) { this.scene.remove(this.trails.mesh); this.trails.mesh.geometry.dispose(); }
-    this.views = world.ships.map((s, i) => new ShipView(this.ships, world.entrants[i].hull, LIVERIES[i], i === 0 ? 'Zerogravity' : world.entrants[i].team));
+    for (const v of this.views) this.scene.remove(v.group);
+    if (this.trails) { this.scene.remove(this.trails.mesh); this.trails.dispose(); }
+    this.views = world.ships.map((_, i) => this.view(world.entrants[i].hull, i));
     this.poses = world.ships.map(() => ({ dist: 0, d: 0, h: 0, psi: 0, roll: 0, pitch: 0 }));
     for (const v of this.views) this.scene.add(v.group);
     this.trails = new Trails(this.views);
@@ -135,9 +158,13 @@ export class Stage {
     const k = dpr * this.quality.scale * this.adaptive;
     const W = Math.max(320, Math.round(w * k)), H = Math.max(180, Math.round(h * k));
     this.renderer.setPixelRatio(1);
-    this.renderer.setSize(Math.round(w * dpr), Math.round(h * dpr), false);
+    // Weak GPUs cannot spare a full-size final pass either: let the browser scale the canvas up.
+    if (this.quality.smallCanvas) this.renderer.setSize(W, H, false);
+    else this.renderer.setSize(Math.round(w * dpr), Math.round(h * dpr), false);
     this.post.setSize(W, H);
-    this.camera.aspect = w / h;
+    this.water.setSize(W >> 1, H >> 1);
+    this.aspect = w / h;
+    this.camera.aspect = this.aspect;
     this.camera.updateProjectionMatrix();
   }
 
@@ -156,8 +183,13 @@ export class Stage {
     const player = world.player, pose = this.poses[0];
     let cut = o.mode !== this.lastMode;
     this.lastMode = o.mode;
+    const cam = this.camera;
+    // setViewOffset also overwrites the aspect ratio, so it has to be given the real one.
+    const vw = this.aspect * 1000;
+    if (o.offset) cam.setViewOffset(vw, 1000, -o.offset * vw, 0, vw, 1000);
+    else if (cam.view?.enabled) cam.clearViewOffset();
     if (o.mode === 'chase') this.rig.apply(this.camera, pose, player, this.track, alpha, this.time);
-    else if (o.mode === 'live') cut = this.director.live(this.camera, world, this.poses, dt) || cut;
+    else if (o.mode === 'live') cut = this.director.live(this.camera, world, this.poses, dt, o.focus) || cut;
     else if (o.mode === 'grid') cut = this.director.grid(this.camera, world, pose, o.t) || cut;
     else this.director.showroom(this.camera, world, pose, this.time, o.showroomShift);
     if (cut) this.post.cut();
@@ -175,6 +207,7 @@ export class Stage {
     this.water.update(this.camera.position);
     this.aimSun();
 
+    if (this.quality.smallCanvas) { r.shadowMap.autoUpdate = false; r.shadowMap.needsUpdate = cut || this.frameNo++ % 2 === 0; }
     this.water.renderReflection(r, this.scene, this.camera, REFLECT_LAYER);
     this.post.render(this.scene, this.camera, {
       boost: o.mode === 'chase' ? player.boostLevel : 0, hurt: o.hurt, fade: o.fade, blur: o.blur, dt, time: this.time,
@@ -203,7 +236,8 @@ const breathe = () => new Promise((r) => setTimeout(r, 0));
 export function gpuName(gl: WebGL2RenderingContext): string {
   const e = gl.getExtension('WEBGL_debug_renderer_info');
   const raw = String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
-  const m = raw.match(/ANGLE \([^,]+, ([^(,]+)/);
-  return (m ? m[1] : raw).trim();
+  const clean = raw.replace(/\((R|TM|C)\)/gi, '');
+  const m = clean.match(/ANGLE \([^,]+, ([^(,]+)/);
+  return (m ? m[1] : clean).replace(/\s+(Direct3D|OpenGL|Vulkan|vs_).*$/, '').trim();
 }
 

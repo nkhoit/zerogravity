@@ -38,8 +38,12 @@ async function boot() {
   ui.progress(0.9, 'Warming the engines');
   game = new Game(stage, track, settings, audio, ui);
   game.toTitle();
-  await stage.warm();
+  const done = await stage.warm();
   game.frame(1 / 60);
+  done();
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); game.pause(); });
+  // Baked sky and lighting die with the context, and a clean start is quicker than rebuilding them.
+  canvas.addEventListener('webglcontextrestored', () => location.reload());
   ui.progress(1, 'Ready');
   ui.loaded();
   // Test hook: lets the capture tool drive frames deterministically.

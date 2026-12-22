@@ -45,7 +45,7 @@ export class Water {
   private readonly uniforms;
 
   constructor(reflect: boolean) {
-    this.reflection = reflect ? new THREE.WebGLRenderTarget(960, 540, { type: THREE.HalfFloatType, generateMipmaps: false }) : null;
+    this.reflection = reflect ? new THREE.WebGLRenderTarget(960, 540, { type: THREE.HalfFloatType, samples: 4, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }) : null;
     this.uniforms = {
       ...shared,
       uWaves: { value: waveTexture(256) },
@@ -77,7 +77,7 @@ export class Water {
           if(uMirrorOn > 0.5){
             vec4 q = uMirrorMat * vec4(vWp, 1.0); vec2 uv = q.xy/q.w*0.5+0.5;
             uv += N.xz*vec2(0.10,0.32)*clamp(260.0/d, 0.25, 1.0);
-            vec4 m = texture2D(uMirror, clamp(uv, 0.002, 0.998));
+            vec4 m = textureLod(uMirror, clamp(uv, 0.002, 0.998), clamp(1.0 + d/900.0, 1.0, 3.5));
             refl = mix(refl, m.rgb, m.a);
           }
           float up = max(dot(N, uSunDir),0.0);
@@ -129,6 +129,8 @@ export class Water {
     renderer.setClearAlpha(a);
     renderer.shadowMap.autoUpdate = auto;
   }
+
+  setSize(w: number, h: number) { this.reflection?.setSize(Math.max(2, w), Math.max(2, h)); }
 
   update(cam: THREE.Vector3) {
     this.mesh.position.set(cam.x, 0, cam.z);

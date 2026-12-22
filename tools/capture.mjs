@@ -38,12 +38,15 @@ await page.evaluate(() => {
     let r = 1; w.autopilot = new window.pilotOf({ skill: 0.93, aggression: 0.8, bias: 0 }, () => (r = (r * 16807) % 2147483647) / 2147483647);
     let guard = 0;
     while (w.player.dist < dist && guard++ < 240 * 200) { w.tick(); w.onTick(1 / 240); w.events.length = 0; }
-    game.stage.rig.b.shake = 0; game.count = 0; document.querySelector('.call').replaceChildren();
+    game.stage.rig.b.shake = 0; game.count = 0; game.online = true; game.hints = 2; document.querySelector('.call').replaceChildren();
     window.play(0.5);
   };
 });
 const sec = (name, f = 0.5) => page.evaluate(([n, k]) => { const [a, b] = window.__zg.track.section(n); return a + (b - a) * k; }, [name, f]);
-const snap = async (name) => { await page.waitForTimeout(60); await page.screenshot({ path: path.join(out, name + '.png') }); };
+const snap = async (name) => {
+  await page.waitForTimeout(60);
+  const p = await page.evaluate(() => { const e = window.__zg.stage.camera.projectionMatrix.elements; return e[5] / e[0]; });
+  if (Math.abs(p - W / H) > 0.01) errors.push(`${name}: picture is stretched, aspect ${p.toFixed(3)} instead of ${(W / H).toFixed(3)}`); await page.screenshot({ path: path.join(out, name + '.png') }); };
 const at = (name, f, tweak) => async (id) => { await page.evaluate((d) => window.raceTo(d), await sec(name, f)); if (tweak) await page.evaluate(tweak); await snap(id); };
 const press = (sel) => page.evaluate((s) => document.querySelector(s).click(), sel);
 

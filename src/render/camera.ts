@@ -94,11 +94,13 @@ export class Director {
 
   private point(track: Track, s: number, d: number, h: number, out: THREE.Vector3) {
     const f = track.frame(s, this.f);
+    // Low shots must stay inside the barriers or they film the back of a wall.
+    if (h < 5) d = clamp(d, 1.6 - f.half, f.half - 1.6);
     return out.set(f.px + f.rx * d + f.ux * h, f.py + f.ry * d + f.uy * h, f.pz + f.rz * d + f.uz * h);
   }
 
   /** Returns true when it cut to a new shot. */
-  live(cam: THREE.PerspectiveCamera, world: World, poses: Pose[], dt: number): boolean {
+  live(cam: THREE.PerspectiveCamera, world: World, poses: Pose[], dt: number, focus: boolean): boolean {
     const track = world.track;
     this.shotT -= dt;
     let cut = false;
@@ -106,7 +108,7 @@ export class Director {
       cut = true;
       this.shot = (this.shot + 1) % 4;
       this.shotT = [5.5, 3.6, 5, 4][this.shot];
-      this.subject = world.order[Math.floor(Math.random() * 4)].index;
+      this.subject = focus ? 0 : world.order[Math.floor(Math.random() * 4)].index;
       this.side = Math.random() < 0.5 ? -1 : 1;
       this.anchor = poses[this.subject].dist + 330;
     }
@@ -120,7 +122,7 @@ export class Director {
       this.point(track, p.dist - 3, p.d, p.h, this.at);
     } else if (this.shot === 1) {
       const half = track.half(this.anchor);
-      this.point(track, this.anchor, this.side * (half + 3.5), 4.2, this.pos);
+      this.point(track, this.anchor, this.side * (half - 2), 2.4, this.pos);
       this.point(track, p.dist, p.d, p.h, this.at);
       cam.fov = clamp(5200 / Math.max(60, this.pos.distanceTo(this.at)), 16, 62);
       const e = track.frame(this.anchor, this.f); cam.up.set(e.ux, e.uy, e.uz);
@@ -171,7 +173,8 @@ export class Director {
 
   /** Slow orbit for ship selection. */
   showroom(cam: THREE.PerspectiveCamera, world: World, pose: Pose, time: number, shiftX: number) {
-    const a = 0.65 + Math.sin(time * 0.22) * 0.55;
+    // From the sunlit side.
+    const a = -0.72 + Math.sin(time * 0.22) * 0.42;
     this.point(world.track, pose.dist + Math.cos(a) * 9.2, pose.d + Math.sin(a) * 9.2, 2.5, this.pos);
     this.point(world.track, pose.dist, pose.d, 0.75, this.at);
     const f = world.track.frame(pose.dist, this.f);
