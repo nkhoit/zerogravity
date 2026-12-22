@@ -18,6 +18,12 @@ Then open [localhost:4173](http://localhost:4173/) in Chrome or Edge.
 
 The build in `dist/` is plain static files with relative paths, so it can be hosted anywhere, including in a subfolder. It has to be served over HTTP; opening `index.html` from disk will not work.
 
+## Deployment
+
+Pushes to `main` run [GitHub Actions](.github/workflows/deploy.yml) on Node 24. The workflow runs the simulation tests and checks the production build in Chrome through the first acceleration, then publishes only `dist/` to [Azure Static Web Apps](https://black-forest-010ffa81e.3.azurestaticapps.net/). It verifies the live entry page and revision. The title screen shows the short commit; `/build.txt` serves the full SHA.
+
+The deployment uses the `ZEROGRAVITY_URL` repository variable and this app's `AZURE_STATIC_WEB_APPS_API_TOKEN` Actions secret. To retry, run the workflow on `main`; to roll back, revert the change on `main`.
+
 ## Controls
 
 | Action | Keyboard | Gamepad |

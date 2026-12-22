@@ -1,0 +1,10 @@
+{
+  "globalHeaders": {
+    "Cache-Control": "no-cache",
+    "X-Content-Type-Options": "nosniff"
+  },
+  "mimeTypes": {
+    ".glb": "model/gltf-binary",
+    ".mp3": "audio/mpeg"
+  }
+}

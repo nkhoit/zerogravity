@@ -82,6 +82,7 @@ button, select, input { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--amber); outline-offset: 4px; }
 .foot { position: absolute; left: calc(var(--u) * 7); bottom: calc(var(--u) * 4); color: var(--dim); font-size: calc(var(--u) * 1.95); max-width: 70vw; }
 .foot b { color: var(--amber); font-weight: 600; }
+.title .build { position: absolute; right: 16px; bottom: 12px; font: 12px monospace; color: var(--paper); background: #0b0d12b3; padding: 3px 7px; border-radius: 3px; }
 kbd { font: inherit; font-weight: 700; color: var(--paper); border: 1px solid rgba(245, 240, 230, 0.45); border-radius: 3px; padding: 0 0.42em; margin: 0 0.12em; }
 
 .garage .panel { position: absolute; left: calc(var(--u) * 7); top: calc(var(--u) * 7); bottom: calc(var(--u) * 6); width: calc(var(--u) * 52); display: flex; flex-direction: column; }
