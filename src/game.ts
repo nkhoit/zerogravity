@@ -1,0 +1,315 @@
+import * as THREE from 'three';
+import { GameAudio } from './audio/audio.ts';
+import type { EngineState, ListenerState, RivalState } from './audio/audio.ts';
+import { Input } from './input.ts';
+import type { Action } from './input.ts';
+import { VIEWS } from './render/camera.ts';
+import type { CameraMode } from './render/stage.ts';
+import { Stage } from './render/stage.ts';
+import { isIntegrated, saveSettings } from './settings.ts';
+import type { Settings } from './settings.ts';
+import { clamp } from './sim/math.ts';
+import { makeFrame } from './sim/track.ts';
+import type { Track } from './sim/track.ts';
+import { World } from './sim/world.ts';
+import { fmt, Ui } from './ui/ui.ts';
+
+type State = 'title' | 'garage' | 'intro' | 'race' | 'results';
+const INTRO = 5.2;
+
+export class Game {
+  state: State = 'title';
+  world: World;
+  paused = false;
+  /** Tests drive frames themselves instead of requestAnimationFrame. */
+  manual = false;
+  readonly input = new Input();
+  readonly ui: Ui;
+  readonly stage: Stage;
+  readonly audio: GameAudio;
+  private readonly settings: Settings;
+  private readonly track: Track;
+  private last = 0;
+  private t = 0;
+  private fade = 0;
+  private hurt = 0;
+  private count = 9;
+  private finishT = -1;
+  private seed = 1;
+  private readonly f = makeFrame();
+  private readonly v = new THREE.Vector3();
+  private readonly camPrev = new THREE.Vector3();
+  private readonly engine: EngineState = { speed: 0, throttle: 0, boost: 0, steer: 0, airbrake: 0, scrape: 0, tunnel: 0, airborne: 0 };
+  private readonly rivals: RivalState[] = Array.from({ length: 7 }, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, speed: 0, boost: 0 }));
+  private readonly listener: ListenerState = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, fx: 0, fy: 0, fz: -1, ux: 0, uy: 1, uz: 0 };
+  private charging = false;
+  private passed: number[] = [];
+  private slowFrames = 0;
+  private fastFrames = 0;
+  private avg = 8;
+  private bestBefore = 0;
+
+  constructor(stage: Stage, track: Track, settings: Settings, audio: GameAudio, ui: Ui) {
+    this.stage = stage; this.track = track; this.settings = settings; this.audio = audio; this.ui = ui;
+    this.world = this.attractWorld();
+    this.applySettings();
+    this.input.onGesture = () => void this.audio.unlock();
+    this.input.onAction = (a) => this.action(a);
+    window.addEventListener('resize', () => this.resize());
+    window.addEventListener('blur', () => { if (this.state === 'race' && !this.manual && this.world.phase !== 'done') this.pause(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden && this.state === 'race' && !this.manual) this.pause(); });
+    this.resize();
+  }
+
+  private attractWorld() {
+    const w = new World(this.track, { seed: this.seed++, difficulty: 'expert', laps: 99, autopilot: { skill: 0.9, aggression: 0.7, bias: 1 } });
+    w.start();
+    w.time = -0.01;
+    for (let i = 0; i < 240 * 9; i++) w.tick();
+    w.events.length = 0;
+    return w;
+  }
+
+  applySettings() {
+    const s = this.settings;
+    this.audio.setVolumes({ master: s.master, music: s.music, sfx: s.sfx });
+    this.stage.rig.shakeScale = s.shake;
+    this.stage.rig.fovOffset = s.fov;
+    if (!s.adaptive && this.stage.adaptive !== 1) { this.stage.adaptive = 1; this.resize(); }
+  }
+
+  resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.stage.setSize(window.innerWidth, window.innerHeight, dpr);
+  }
+
+  // --- flow -------------------------------------------------------------------
+  toTitle() {
+    this.state = 'title'; this.paused = false; this.audio.setPaused(false);
+    this.world = this.attractWorld();
+    this.stage.attach(this.world);
+    this.fade = 0;
+    this.audio.setMusic('menu', 1.2);
+    const gpu = this.stage.gpu;
+    this.ui.title(isIntegrated(gpu)
+      ? `<b>Your browser picked the integrated GPU (${gpu}).</b> For full quality, set this browser to High performance in Windows Settings, System, Display, Graphics.`
+      : '<kbd>↑</kbd><kbd>↓</kbd> choose <kbd>Enter</kbd> confirm');
+  }
+
+  toGarage() {
+    this.state = 'garage'; this.paused = false; this.audio.setPaused(false);
+    this.newWorld();
+    this.audio.setMusic('menu', 1);
+    this.ui.garage(this.settings);
+  }
+
+  changeHull() { this.newWorld(); this.fade = 0.55; }
+
+  private newWorld() {
+    this.world = new World(this.track, { seed: this.seed++, hull: this.settings.hull, difficulty: this.settings.difficulty });
+    this.stage.attach(this.world);
+    this.finishT = -1; this.count = 9; this.hurt = 0; this.charging = false;
+    this.passed = this.world.ships.map((s) => s.dist);
+    this.fade = 0;
+  }
+
+  toRace(skipIntro = false) {
+    this.newWorld();
+    this.paused = false; this.audio.setPaused(false);
+    this.bestBefore = this.settings.best;
+    this.ui.race();
+    this.ui.hudVisible(false);
+    this.audio.setMusic('none', 0.3);
+    this.state = 'intro'; this.t = skipIntro ? INTRO : 0;
+  }
+
+  pause() {
+    if (this.paused || this.state !== 'race') return;
+    this.paused = true;
+    this.audio.setPaused(true);
+    this.ui.settings(this.settings, true, this.stage.gpu, () => this.resume());
+  }
+  resume() { this.paused = false; this.audio.setPaused(false); }
+
+  private action(a: Action) {
+    if (a === 'mute') { this.settings.master = this.settings.master > 0 ? 0 : 0.8; this.applySettings(); saveSettings(this.settings); return; }
+    if (this.state === 'race' || this.state === 'intro') {
+      if (a === 'pause') { if (this.paused) this.ui.closeOverlay(); else if (this.state === 'race') this.pause(); else this.t = INTRO; return; }
+      if (this.paused) { if (a === 'back') this.ui.closeOverlay(); return; }
+      if (a === 'view') this.stage.rig.view = VIEWS[(VIEWS.indexOf(this.stage.rig.view) + 1) % VIEWS.length];
+      if (a === 'ok' && this.state === 'intro') this.t = INTRO;
+      return;
+    }
+    if (a === 'pause' || a === 'back') this.ui.nav('back');
+    else if (a === 'restart') { if (this.state === 'results') this.toRace(true); }
+    else if (a !== 'view') this.ui.nav(a);
+  }
+
+  openSettings() { this.ui.settings(this.settings, false, this.stage.gpu, () => {}); }
+
+  // --- frame ------------------------------------------------------------------
+  start() { this.last = performance.now(); requestAnimationFrame(this.loop); }
+  private loop = (now: number) => {
+    requestAnimationFrame(this.loop);
+    if (this.manual) { this.last = now; return; }
+    const dt = clamp((now - this.last) / 1000, 0, 0.1);
+    this.last = now;
+    if (dt > 0) { this.frame(dt); this.adapt(dt * 1000); }
+  };
+
+  /** Drops resolution when frames run long and restores it when there is headroom. */
+  private adapt(ms: number) {
+    if (!this.settings.adaptive || document.hidden) return;
+    this.avg += (Math.min(ms, 60) - this.avg) * 0.05;
+    const st = this.stage;
+    if (this.avg > 17.8 && st.adaptive > 0.5) { if (++this.slowFrames > 40) { st.adaptive = Math.max(0.5, st.adaptive - 0.1); this.slowFrames = 0; this.fastFrames = 0; this.resize(); } }
+    else this.slowFrames = 0;
+    if (this.avg < 11 && st.adaptive < 1) { if (++this.fastFrames > 600) { st.adaptive = Math.min(1, st.adaptive + 0.1); this.fastFrames = 0; this.resize(); } }
+    else this.fastFrames = 0;
+  }
+
+  frame(dt: number) {
+    const w = this.world;
+    const inp = this.input.poll();
+    let alpha = 1;
+    let mode: CameraMode = 'chase';
+    this.fade = Math.min(1, this.fade + dt * 2.8);
+    this.hurt *= Math.exp(-4 * dt);
+
+    if (this.state === 'title') { alpha = w.advance(dt); w.events.length = 0; mode = 'live'; }
+    else if (this.state === 'garage') { mode = 'showroom'; }
+    else if (this.state === 'intro') {
+      this.t += dt; mode = 'grid';
+      Object.assign(w.input, inp);
+      if (this.t >= INTRO) { this.state = 'race'; w.start(); this.stage.rig.snap(w.player); this.ui.hudVisible(true); this.audio.setMusic('race', 0.4); mode = 'chase'; }
+    } else if (!this.paused) {
+      Object.assign(w.input, inp);
+      alpha = w.advance(dt);
+      this.handleEvents();
+      if (w.phase === 'countdown') {
+        const n = Math.ceil(-w.time);
+        if (n !== this.count && n <= 3 && n > 0) { this.ui.countdown(n); this.audio.play('countdown'); this.count = n; }
+      } else if (this.count !== 0) { this.count = 0; this.ui.countdown(0); this.audio.play('go'); }
+      if (w.player.finished) {
+        if (this.finishT < 0) this.finishT = 0;
+        this.finishT += dt;
+        if (this.finishT > 1.6) mode = 'live';
+        if (this.finishT > 2.6 && this.state === 'race') {
+          this.state = 'results';
+          this.ui.results(w, this.bestBefore === 0 || w.player.bestLap < this.bestBefore);
+          this.audio.setMusic('results', 1);
+        }
+      }
+    } else alpha = 1;
+    if (this.state === 'results') mode = 'live';
+
+    this.stage.render(w, alpha, this.paused ? 1e-6 : dt, {
+      mode, t: clamp(this.t / INTRO, 0, 0.9999), blur: this.paused ? 0 : this.settings.blur, hurt: this.hurt, fade: this.fade, showroomShift: -2.1,
+    });
+    this.sparkle(dt);
+    this.sound(dt, mode);
+    if (this.state === 'race') this.ui.update(w, dt, this.nextRival());
+  }
+
+  private handleEvents() {
+    const w = this.world, p = w.player;
+    for (const e of w.events) {
+      const mine = e.ship === 0;
+      switch (e.type) {
+        case 'boost': if (mine) this.audio.play('boost'); break;
+        case 'launch': this.audio.play('boost', { intensity: 0.7 }); this.ui.message('Launch boost'); break;
+        case 'boostEmpty': if (mine) this.audio.play('boostEmpty'); break;
+        case 'dashPad': if (mine) { this.audio.play('dashPad'); this.stage.rig.bump(0.12); } break;
+        case 'wallHit':
+          this.burst(e.ship, Math.sign(e.value), 14 + Math.abs(e.value) * 60);
+          if (mine) { const k = Math.abs(e.value); this.audio.play('wallHit', { intensity: 0.35 + k * 0.65, pan: Math.sign(e.value) * 0.6 }); this.stage.rig.bump(0.35 + k); this.hurt = Math.max(this.hurt, 0.3 + k * 0.7); this.ui.hit(); }
+          break;
+        case 'shipHit':
+          this.burst(e.ship, w.ships[e.other!].d > w.ships[e.ship].d ? 1 : -1, 8 + e.value * 24);
+          if (mine || e.other === 0) { this.audio.play('shipHit', { intensity: 0.3 + e.value * 0.7 }); this.stage.rig.bump(0.2 + e.value * 0.5); this.ui.hit(); }
+          break;
+        case 'land': if (mine) { this.audio.play('land', { intensity: 0.4 + e.value * 0.6 }); this.stage.rig.bump(0.3 * e.value + 0.1); } break;
+        case 'lap':
+          if (mine) {
+            const last = e.value === w.laps;
+            this.audio.play(last ? 'finalLap' : 'lap');
+            const t = p.lapTimes[p.lapTimes.length - 1];
+            this.ui.message(last ? 'Final lap' : `Lap ${e.value}`, fmt(t));
+            this.audio.setMusicIntensity(last ? 1 : 0.5);
+            this.record(p.bestLap);
+          }
+          break;
+        case 'finish':
+          if (mine) { this.audio.play('finish'); this.ui.message(p.position === 1 ? 'You win' : 'Finish', fmt(p.finishTime)); this.ui.hudVisible(false); this.record(p.bestLap); }
+          break;
+        case 'wrecked': this.burst(e.ship, 0, 160); if (mine) { this.audio.play('wrecked'); this.ui.message('Wrecked', 'Back on track in a moment'); this.stage.rig.bump(1); } break;
+        case 'position': this.ui.moved(e.value); this.audio.play(e.value > 0 ? 'overtake' : 'overtaken', { intensity: 0.5 }); break;
+        default: break;
+      }
+    }
+    w.events.length = 0;
+    if (p.recharging !== this.charging) { this.charging = p.recharging; this.audio.play(this.charging ? 'rechargeLoopStart' : 'rechargeLoopStop'); }
+    // Whoosh when a rival goes by close alongside.
+    for (let i = 1; i < w.ships.length; i++) {
+      const rel = w.ships[i].dist - p.dist, was = this.passed[i];
+      if (rel * was < 0 && Math.abs(rel) < 20 && Math.abs(w.ships[i].u - p.u) > 12) this.audio.play('passBy', { intensity: clamp(Math.abs(w.ships[i].u - p.u) / 60, 0.2, 1), pan: clamp((w.ships[i].d - p.d) / 8, -1, 1) });
+      this.passed[i] = rel;
+    }
+  }
+
+  private record(lap: number) {
+    if (this.settings.best === 0 || lap < this.settings.best) { this.settings.best = lap; saveSettings(this.settings); }
+  }
+
+  private burst(i: number, side: number, n: number) {
+    const s = this.world.ships[i], f = this.track.frame(s.dist, this.f);
+    const d = s.d + side * 2.1, h = 0.7;
+    const u = s.u * 0.72;
+    this.stage.sparks.emit(Math.round(n), f.px + f.rx * d + f.ux * h, f.py + f.ry * d + f.uy * h, f.pz + f.rz * d + f.uz * h,
+      f.tx * u - f.rx * side * 9 + f.ux * 6, f.ty * u - f.ry * side * 9 + f.uy * 6, f.tz * u - f.rz * side * 9 + f.uz * 6, side ? 34 : 90);
+  }
+
+  private grindAcc = 0;
+  private sparkle(dt: number) {
+    if (this.paused) return;
+    this.grindAcc += dt;
+    if (this.grindAcc < 1 / 60) return;
+    this.grindAcc = 0;
+    for (const s of this.world.ships) if (s.scrape > 0.5 && s.u > 40) this.burst(s.index, s.scrapeSide, 3);
+  }
+
+  private nextRival() {
+    const w = this.world, p = w.player;
+    if (w.phase !== 'racing' || p.finished) return null;
+    const o = w.order[p.position - 2];
+    if (!o) return null;
+    const gap = o.dist - p.dist;
+    if (gap < 12 || gap > 420) return null;
+    const m = this.stage.views[o.index].world.elements;
+    this.v.set(m[12] + m[4] * 2.6, m[13] + m[5] * 2.6, m[14] + m[6] * 2.6).project(this.stage.camera);
+    if (this.v.z > 1 || Math.abs(this.v.x) > 0.92 || Math.abs(this.v.y) > 0.8) return null;
+    return { x: (this.v.x * 0.5 + 0.5) * window.innerWidth, y: (0.5 - this.v.y * 0.5) * window.innerHeight - 14, name: w.entrants[o.index].name, gap };
+  }
+
+  private sound(dt: number, mode: CameraMode) {
+    const w = this.world, p = w.player, c = this.stage.camera, l = this.listener;
+    const e = c.matrixWorld.elements;
+    const inv = dt > 0 ? 1 / dt : 0;
+    this.v.set(e[12], e[13], e[14]);
+    const jump = this.v.distanceTo(this.camPrev) > 60;
+    l.vx = jump ? 0 : (this.v.x - this.camPrev.x) * inv; l.vy = jump ? 0 : (this.v.y - this.camPrev.y) * inv; l.vz = jump ? 0 : (this.v.z - this.camPrev.z) * inv;
+    this.camPrev.copy(this.v);
+    l.x = e[12]; l.y = e[13]; l.z = e[14]; l.fx = -e[8]; l.fy = -e[9]; l.fz = -e[10]; l.ux = e[4]; l.uy = e[5]; l.uz = e[6];
+    for (let i = 1; i < w.ships.length; i++) {
+      const s = w.ships[i], r = this.rivals[i - 1], m = this.stage.views[i].world.elements, f = this.track.frame(s.dist, this.f);
+      r.x = m[12]; r.y = m[13]; r.z = m[14]; r.vx = f.tx * s.u; r.vy = f.ty * s.u; r.vz = f.tz * s.u; r.speed = s.u / 188; r.boost = s.boostLevel;
+    }
+    const en = this.engine;
+    en.speed = p.speed / 188; en.throttle = p.boosting ? 1 : w.inputs[0].throttle; en.boost = p.boostLevel; en.steer = p.steer; en.airbrake = Math.abs(p.air);
+    if (w.phase === 'countdown') en.throttle = this.input.state.throttle;
+    en.scrape = p.scrape > 0.5 ? 1 : 0; en.tunnel = this.track.tunnelAmount(p.dist); en.airborne = p.airborne ? 1 : 0;
+    const quiet = this.state === 'title' || this.state === 'garage' || this.state === 'results' || mode === 'live';
+    this.audio.update(dt, quiet || p.wreckT > 0 ? null : en, this.state === 'race' ? this.rivals : [], l);
+  }
+}
+

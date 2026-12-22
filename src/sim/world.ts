@@ -49,7 +49,10 @@ export class World {
   autopilot: Pilot | null;
   readonly input: ShipInput = neutralInput();
   private pilots: (Pilot | null)[] = [];
-  private inputs: ShipInput[] = [];
+  /** What each ship was told to do on the last tick. */
+  readonly inputs: ShipInput[] = [];
+  /** Called after every fixed step, for anything that must not depend on frame rate. */
+  onTick: ((dt: number) => void) | null = null;
   private acc = 0;
   private throttleAt = -99;
   private wasThrottle = false;
@@ -91,6 +94,7 @@ export class World {
     while (this.acc >= TICK) {
       this.acc -= TICK;
       this.tick();
+      this.onTick?.(TICK);
     }
     return this.acc / TICK;
   }
@@ -199,3 +203,4 @@ export class World {
     });
   }
 }
+

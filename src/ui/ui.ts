@@ -1,0 +1,326 @@
+import type { World, Difficulty, Hull } from '../sim/world.ts';
+import { KMH } from '../sim/ship.ts';
+import type { Track } from '../sim/track.ts';
+import { saveSettings } from '../settings.ts';
+import type { Settings } from '../settings.ts';
+import { LIVERIES } from '../render/shipView.ts';
+
+export const fmt = (t: number) => {
+  if (!Number.isFinite(t)) return '-:--.---';
+  const m = Math.floor(t / 60), s = t - m * 60;
+  return `${m}:${s < 10 ? '0' : ''}${s.toFixed(3)}`;
+};
+const ord = (n: number) => (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th');
+
+let marks = 0;
+const wordmark = () => {
+  const a = `cut${marks++}`, b = `cut${marks++}`;
+  return `<svg viewBox="0 0 740 118" role="img" aria-label="Zerogravity"><defs><clipPath id="${a}"><path d="M-20-20H800V60L-20 78Z"/></clipPath><clipPath id="${b}"><path d="M-20 84L800 66V140H-20Z"/></clipPath></defs>
+<g font-family="Barlow Condensed" font-weight="900" font-style="italic" font-size="148"><text clip-path="url(#${a})" x="0" y="112" textLength="726" lengthAdjust="spacingAndGlyphs" fill="#f5f0e6">ZEROGRAVITY</text><text clip-path="url(#${b})" x="-7" y="112" textLength="726" lengthAdjust="spacingAndGlyphs" fill="#ff4a1c">ZEROGRAVITY</text></g></svg>`;
+};
+
+export const HULLS: Record<Hull, { name: string; text: string; stats: number[] }> = {
+  lance: { name: 'Lance', text: 'Needle nose, twin pods. Turns where you point it and forgives small mistakes. The one to learn the circuit in.', stats: [72, 70, 74, 74, 60] },
+  solstice: { name: 'Solstice', text: 'A blended wing that sticks to the road. Gives up straight-line pace for corners nobody else can hold.', stats: [58, 78, 94, 66, 56] },
+  ironwake: { name: 'Ironwake', text: 'Two enormous engines and the armour to use them. Fastest at the end of a straight, slides wide if you rush it.', stats: [94, 46, 50, 84, 96] },
+  nightjar: { name: 'Nightjar', text: 'Four small nozzles and almost nothing else. Leaps off the line and boosts hardest, but the walls hurt.', stats: [52, 94, 80, 96, 34] },
+};
+const STATS = ['Top speed', 'Acceleration', 'Grip', 'Boost', 'Armour'];
+
+const h = (html: string): HTMLElement => {
+  const t = document.createElement('template');
+  t.innerHTML = html.trim();
+  return t.content.firstElementChild as HTMLElement;
+};
+const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+
+export interface MenuHandlers {
+  race(): void; garage(): void; settings(): void; title(): void; resume(): void; restart(): void;
+  hull(h: Hull): void; changed(s: Settings, key: keyof Settings): void; tick(kind: 'move' | 'select' | 'back'): void;
+}
+
+export type Nav = 'up' | 'down' | 'left' | 'right' | 'ok' | 'back';
+
+export class Ui {
+  private readonly root = document.getElementById('ui')!;
+  private readonly load = h(`<div class="load"><div>${wordmark()}<i></i><p>Starting</p></div></div>`);
+  private readonly hud: HTMLElement;
+  private readonly call = h('<div class="call"></div>');
+  private screen: HTMLElement | null = null;
+  private items: HTMLElement[] = [];
+  private index = 0;
+  private overlay: HTMLElement | null = null;
+  private overlayClose: (() => void) | null = null;
+  private readonly el: Record<string, HTMLElement> = {};
+  private readonly cache = new Map<HTMLElement, string>();
+  private readonly dots: SVGCircleElement[] = [];
+  private readonly energy: CanvasRenderingContext2D;
+  private energyShown = 100;
+  private flash = 0;
+  private slow = 0;
+  private posClass = 0;
+  private mapT: (x: number, z: number) => [number, number] = () => [0, 0];
+  readonly on: MenuHandlers;
+
+  constructor(track: Track, on: MenuHandlers) {
+    this.on = on;
+    this.hud = h(`<div class="hud hide">
+      <div class="pos"><b class="num" data-k="pos">8</b><i><span data-k="ord">th</span><small>of 8</small></i></div>
+      <div class="gaps"><span><em>Ahead</em><b data-k="ahead"></b></span><span><em>Behind</em><b data-k="behind"></b></span></div>
+      <div class="lap"><div class="n num"><small>Lap </small><span data-k="lap">1</span><small data-k="laps">/3</small></div><div class="t num" data-k="time">0:00.000</div><div class="b" data-k="best"></div></div>
+      <div class="tags"><span class="low" data-k="low">Energy low</span><span class="charge" data-k="charge">Recharging</span><span class="draft" data-k="draft">Slipstream</span></div>
+      <div class="speed" data-k="speedBox"><b class="num" data-k="speed">0</b><small>km/h</small></div>
+      <div class="energy"><canvas width="760" height="52"></canvas></div>
+      <svg class="map" data-k="map"></svg>
+      <div class="ahead" data-k="tag"><span data-k="tagName"></span><em data-k="tagGap"></em></div></div>`);
+    this.hud.querySelectorAll<HTMLElement>('[data-k]').forEach((e) => (this.el[e.dataset.k!] = e));
+    this.energy = this.hud.querySelector('canvas')!.getContext('2d')!;
+    this.buildMap(track);
+    this.root.append(this.hud, this.call, this.load);
+  }
+
+  progress(f: number, label: string) {
+    this.load.querySelector('i')!.style.setProperty('--p', `${Math.round(f * 100)}%`);
+    this.load.querySelector('p')!.textContent = label;
+  }
+  loaded() { this.load.style.opacity = '0'; setTimeout(() => this.load.remove(), 650); }
+  fail(msg: string) { this.load.querySelector('p')!.textContent = msg; }
+
+  // --- menus ----------------------------------------------------------------
+  private show(el: HTMLElement | null, items: string) {
+    this.screen?.remove();
+    this.screen = el;
+    this.items = [];
+    if (el) {
+      this.root.insertBefore(el, this.call);
+      this.call.replaceChildren();
+      this.items = [...el.querySelectorAll<HTMLElement>(items)];
+      this.items.forEach((b, i) => b.addEventListener('pointerenter', () => { if (this.index !== i) this.select(i); }));
+    }
+    this.select(0, true);
+  }
+
+  private select(i: number, quiet = false) {
+    if (!this.items.length) return;
+    this.index = (i + this.items.length) % this.items.length;
+    this.items.forEach((b, k) => b.classList.toggle('sel', k === this.index));
+    if (!quiet) this.on.tick('move');
+  }
+
+  nav(dir: Nav) {
+    if (this.overlay) { if (dir === 'back') this.closeOverlay(); return; }
+    if (!this.screen) return;
+    const garage = this.screen.classList.contains('garage');
+    if (dir === 'back') { if (garage) { this.on.tick('back'); this.on.title(); } return; }
+    if (garage && dir !== 'ok') {
+      const across = dir === 'left' || dir === 'right', fwd = dir === 'right' || dir === 'up';
+      const l = [...this.screen.querySelectorAll<HTMLElement>(across ? '.ships button' : '.seg button')];
+      const i = l.findIndex((b) => b.classList.contains('sel')) + (fwd ? 1 : -1);
+      l[across ? (i + l.length) % l.length : Math.max(0, Math.min(l.length - 1, i))].click();
+      return;
+    }
+    if (dir === 'up' || dir === 'left') this.select(this.index - 1);
+    else if (dir === 'down' || dir === 'right') this.select(this.index + 1);
+    else this.items[this.index]?.click();
+  }
+
+  title(gpuNote: string) {
+    this.hud.classList.add('hide');
+    const el = h(`<div class="screen title"><div class="wash"></div><div class="word">${wordmark()}<p>Three laps of Halcyon Reach against seven rivals. Your energy is both shield and boost, so spend it like you mean it.</p></div>
+      <ul class="menu"><li><button data-a="garage">Race</button></li><li><button data-a="settings">Settings and controls</button></li></ul>
+      <div class="foot">${gpuNote}</div></div>`);
+    el.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => b.addEventListener('click', () => { this.on.tick('select'); (b.dataset.a === 'garage' ? this.on.garage : this.on.settings)(); }));
+    this.show(el, '.menu button');
+  }
+
+  garage(s: Settings) {
+    this.hud.classList.add('hide');
+    const el = h(`<div class="screen garage"><div class="wash"></div><div class="panel"><h2>Choose your machine</h2>
+      <div class="ships">${(Object.keys(HULLS) as Hull[]).map((k) => `<button data-h="${k}">${HULLS[k].name}</button>`).join('')}</div><p></p>
+      <div class="stats">${STATS.map((n) => `<span>${n}</span><i></i>`).join('')}</div>
+      <div class="lbl">Rivals</div><div class="seg">${(['novice', 'standard', 'expert'] as Difficulty[]).map((d) => `<button data-d="${d}">${cap(d)}</button>`).join('')}</div>
+      <div class="note"><kbd>←</kbd><kbd>→</kbd> machine &nbsp; <kbd>↑</kbd><kbd>↓</kbd> rivals &nbsp; <kbd>Enter</kbd> start</div>
+      <div class="go"><button class="btn" data-a="race">Start race</button><button class="btn quiet" data-a="title">Back</button></div></div></div>`);
+    const paint = () => {
+      el.querySelectorAll<HTMLElement>('[data-h]').forEach((b) => b.classList.toggle('sel', b.dataset.h === s.hull));
+      el.querySelectorAll<HTMLElement>('[data-d]').forEach((b) => b.classList.toggle('sel', b.dataset.d === s.difficulty));
+      el.querySelector('p')!.textContent = HULLS[s.hull].text;
+      el.querySelectorAll<HTMLElement>('.stats i').forEach((b, i) => b.style.setProperty('--v', `${HULLS[s.hull].stats[i]}%`));
+    };
+    el.querySelectorAll<HTMLElement>('[data-h]').forEach((b) => b.addEventListener('click', () => {
+      if (b.dataset.h === s.hull) return;
+      s.hull = b.dataset.h as Hull;
+      saveSettings(s);
+      this.on.tick('move'); this.on.hull(s.hull); paint();
+    }));
+    el.querySelectorAll<HTMLElement>('[data-d]').forEach((b) => b.addEventListener('click', () => {
+      if (b.dataset.d === s.difficulty) return;
+      s.difficulty = b.dataset.d as Difficulty;
+      saveSettings(s);
+      this.on.tick('move'); paint();
+    }));
+    el.querySelector('[data-a=race]')!.addEventListener('click', () => { this.on.tick('select'); this.on.race(); });
+    el.querySelector('[data-a=title]')!.addEventListener('click', () => { this.on.tick('back'); this.on.title(); });
+    paint();
+    this.show(el, '.go .btn');
+  }
+
+  /** Pause sheet during a race, or plain settings from the title. */
+  settings(s: Settings, paused: boolean, gpu: string, onClose: () => void) {
+    this.closeOverlay(true);
+    const range = (k: keyof Settings, label: string, min: number, max: number, step: number) =>
+      `<label class="row"><span>${label}</span><input type="range" data-s="${k}" min="${min}" max="${max}" step="${step}" value="${s[k]}"></label>`;
+    const el = h(`<div class="screen"><div class="sheet"><h2>${paused ? 'Paused' : 'Settings'}</h2><div class="cols"><div><h3>Settings</h3>
+      <label class="row"><span>Graphics</span><select data-s="quality">${['auto', 'low', 'medium', 'high', 'ultra'].map((q) => `<option value="${q}" ${q === s.quality ? 'selected' : ''}>${cap(q)}</option>`).join('')}</select></label>
+      <label class="row"><span>Adaptive resolution</span><input type="checkbox" data-s="adaptive" ${s.adaptive ? 'checked' : ''}></label>
+      ${range('blur', 'Motion blur', 0, 1.5, 0.1)}${range('shake', 'Camera shake', 0, 1.5, 0.1)}${range('fov', 'Field of view', -10, 14, 1)}
+      ${range('master', 'Volume', 0, 1, 0.05)}${range('music', 'Music', 0, 1, 0.05)}${range('sfx', 'Effects', 0, 1, 0.05)}
+      <div class="note">Rendering on ${gpu}. Changing graphics reloads the page${paused ? ' and ends this race' : ''}.</div></div>
+      <div><h3>Controls</h3><div class="keys">
+        <span><kbd>W</kbd> <kbd>↑</kbd></span><span>Accelerate</span><span><kbd>A</kbd> <kbd>D</kbd> <kbd>←</kbd> <kbd>→</kbd></span><span>Steer</span>
+        <span><kbd>Q</kbd> <kbd>E</kbd></span><span>Air brakes for tight turns (or <kbd>Z</kbd> <kbd>X</kbd>)</span>
+        <span><kbd>Space</kbd> <kbd>Shift</kbd></span><span>Boost, costs energy</span><span><kbd>S</kbd> <kbd>↓</kbd></span><span>Brake</span>
+        <span><kbd>C</kbd></span><span>Change view</span><span><kbd>Esc</kbd> <kbd>P</kbd></span><span>Pause</span><span><kbd>M</kbd></span><span>Mute</span></div>
+        <div class="note">Gamepad: stick steers, RT accelerates, LT brakes, LB and RB are air brakes, X boosts. Press accelerate just before GO for a launch boost. Green strips recharge energy.</div></div></div>
+      <div class="acts">${paused ? '<button class="btn" data-a="resume">Resume</button><button class="btn quiet" data-a="restart">Restart race</button><button class="btn quiet" data-a="title">Quit to title</button>' : '<button class="btn" data-a="close">Done</button>'}</div></div></div>`);
+    el.querySelectorAll<HTMLInputElement>('[data-s]').forEach((i) => i.addEventListener(i.type === 'range' ? 'input' : 'change', () => {
+      const k = i.dataset.s as keyof Settings;
+      (s as unknown as Record<string, unknown>)[k] = i.type === 'range' ? +i.value : i.type === 'checkbox' ? i.checked : i.value;
+      this.on.changed(s, k);
+    }));
+    const act = (a: string, fn: () => void) => el.querySelector(`[data-a=${a}]`)?.addEventListener('click', () => { this.closeOverlay(true); this.on.tick('select'); fn(); });
+    act('resume', () => this.on.resume()); act('restart', () => this.on.restart()); act('title', () => this.on.title()); act('close', onClose);
+    this.overlay = el;
+    this.overlayClose = onClose;
+    this.root.append(el);
+  }
+
+  closeOverlay(silent = false) {
+    if (!this.overlay) return;
+    this.overlay.remove();
+    this.overlay = null;
+    const c = this.overlayClose;
+    this.overlayClose = null;
+    if (!silent) { this.on.tick('back'); c?.(); }
+  }
+
+  results(world: World, newBest: boolean) {
+    this.hud.classList.add('hide');
+    const p = world.player, rows = world.results(), t0 = rows[0].time;
+    const el = h(`<div class="screen results"><div class="wash"></div><div class="panel"><div class="place num">${p.position}${ord(p.position)}<small>${p.position === 1 ? 'You won' : p.position <= 3 ? 'On the podium' : `of ${rows.length}`}</small></div>
+      <table><tr><th></th><th>Pilot</th><th>Team</th><th>Time</th><th>Best lap</th></tr>
+      ${rows.map((r, i) => `<tr class="${r.ship === 0 ? 'me' : ''}"><td>${i + 1}</td><td>${r.name}</td><td class="team">${r.ship === 0 ? HULLS[r.hull].name : r.team}</td><td>${i === 0 ? fmt(r.time) : `+${(r.time - t0).toFixed(3)}`}</td><td>${fmt(r.bestLap)}</td></tr>`).join('')}</table>
+      <div class="note">${newBest ? `New personal best lap: ${fmt(p.bestLap)}. ` : ''}Your laps: ${p.lapTimes.map(fmt).join(', ')}. Top speed ${Math.round(p.topSpeedSeen * KMH)} km/h.</div>
+      <div class="acts"><button class="btn" data-a="restart">Race again</button><button class="btn quiet" data-a="garage">Change machine</button><button class="btn quiet" data-a="title">Title</button></div></div></div>`);
+    el.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => b.addEventListener('click', () => {
+      this.on.tick('select');
+      if (b.dataset.a === 'restart') this.on.restart(); else if (b.dataset.a === 'garage') this.on.garage(); else this.on.title();
+    }));
+    this.show(el, '.acts .btn');
+  }
+
+  // --- race -------------------------------------------------------------------
+  race() { this.show(null, ''); this.closeOverlay(true); this.call.replaceChildren(); this.hud.classList.remove('hide'); this.energyShown = 100; this.flash = 0; }
+  hudVisible(v: boolean) { this.hud.style.opacity = v ? '1' : '0'; }
+
+  countdown(n: number) {
+    const e = h(`<div class="big pop ${n === 0 ? 'go' : ''}">${n === 0 ? 'GO' : n}</div>`);
+    this.call.replaceChildren(e);
+    if (n === 0) setTimeout(() => e.remove(), 900);
+  }
+  message(text: string, sub = '') {
+    const e = h(`<div class="msg">${text}${sub ? `<small>${sub}</small>` : ''}</div>`);
+    this.call.replaceChildren(e);
+    setTimeout(() => e.remove(), 1900);
+  }
+  moved(delta: number) {
+    const p = this.hud.querySelector('.pos')!;
+    p.classList.remove('up', 'down');
+    clearTimeout(this.posClass);
+    requestAnimationFrame(() => p.classList.add(delta > 0 ? 'up' : 'down'));
+    this.posClass = window.setTimeout(() => p.classList.remove('up', 'down'), 600);
+  }
+  hit() { this.flash = 1; }
+
+  private set(k: string, v: string) {
+    const e = this.el[k];
+    if (this.cache.get(e) !== v) { this.cache.set(e, v); e.textContent = v; }
+  }
+
+  private buildMap(track: Track) {
+    const c = track.c;
+    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+    for (let i = 0; i < track.n; i += 10) { x0 = Math.min(x0, c.px[i]); x1 = Math.max(x1, c.px[i]); z0 = Math.min(z0, c.pz[i]); z1 = Math.max(z1, c.pz[i]); }
+    const k = 270 / Math.max(x1 - x0, z1 - z0), pad = 12;
+    this.mapT = (x, z) => [(x - x0) * k + pad, (z - z0) * k + pad];
+    const pts: string[] = [];
+    for (let i = 0; i < track.n; i += 16) { const [a, b] = this.mapT(c.px[i], c.pz[i]); pts.push(`${a.toFixed(1)},${b.toFixed(1)}`); }
+    const map = this.el.map as unknown as SVGSVGElement;
+    map.setAttribute('viewBox', `0 0 ${(x1 - x0) * k + pad * 2} ${(z1 - z0) * k + pad * 2}`);
+    const [sx, sz] = this.mapT(c.px[0], c.pz[0]);
+    map.innerHTML = `<polygon points="${pts.join(' ')}" fill="none" stroke="rgba(12,14,20,.55)" stroke-width="9" stroke-linejoin="round"/><polygon points="${pts.join(' ')}" fill="none" stroke="#f5f0e6" stroke-width="3.4" stroke-linejoin="round"/><path d="M${sx - 8} ${sz}h16" stroke="#ff4a1c" stroke-width="4"/>`;
+    for (let i = 7; i >= 0; i--) {
+      const d = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      const me = i === 0;
+      d.setAttribute('r', me ? '7' : '4.6');
+      d.setAttribute('fill', me ? '#ff4a1c' : LIVERIES[i].paint);
+      d.setAttribute('stroke', me ? '#fff' : '#0f1217');
+      d.setAttribute('stroke-width', me ? '2.4' : '1.4');
+      map.append(d);
+      this.dots[i] = d;
+    }
+  }
+
+  update(world: World, dt: number, target: { x: number; y: number; name: string; gap: number } | null) {
+    const p = world.player;
+    const tag = this.el.tag;
+    if (target) {
+      tag.style.transform = `translate(${target.x.toFixed(1)}px, ${target.y.toFixed(1)}px) translate(-50%, -100%)`;
+      this.set('tagName', target.name); this.set('tagGap', `${target.gap.toFixed(0)} m`);
+      tag.style.opacity = '1';
+    } else tag.style.opacity = '0';
+    this.slow -= dt;
+    if (this.slow > 0) return;
+    const step = 1 / 60 - this.slow;
+    this.slow = 1 / 60;
+    this.drawEnergy(p.energy, p.boosting, p.recharging, step);
+    this.set('speed', String(Math.round(p.speed * KMH)));
+    this.el.speedBox.classList.toggle('boost', p.boosting);
+    this.set('pos', String(p.position)); this.set('ord', ord(p.position));
+    this.set('lap', String(Math.min(world.laps, Math.max(1, p.lap)))); this.set('laps', `/${world.laps}`);
+    this.set('time', fmt(Math.max(0, world.time)));
+    this.set('best', p.lapTimes.length ? `Last ${fmt(p.lapTimes[p.lapTimes.length - 1])}   Best ${fmt(p.bestLap)}` : '');
+    const a = world.order[p.position - 2], b = world.order[p.position];
+    const gap = (o: { dist: number } | undefined, sign: string, v: number) => (o ? `${sign}${Math.min(99.9, Math.abs(o.dist - p.dist) / Math.max(60, v)).toFixed(1)}` : '');
+    this.set('ahead', gap(a, '+', p.speed)); this.set('behind', gap(b, '-', b?.u ?? 100));
+    this.el.draft.classList.toggle('on', p.draft > 0.3);
+    this.el.charge.classList.toggle('on', p.recharging);
+    this.el.low.classList.toggle('on', p.energy < 22 && Math.floor(world.time * 5) % 2 === 0);
+    const { c, length, ds, n } = world.track;
+    for (const s of world.ships) {
+      const i = Math.floor((((s.dist % length) + length) % length) / ds) % n;
+      const [x, z] = this.mapT(c.px[i], c.pz[i]);
+      const d = this.dots[s.index];
+      d.setAttribute('cx', x.toFixed(1)); d.setAttribute('cy', z.toFixed(1));
+    }
+  }
+
+  private drawEnergy(e: number, boosting: boolean, charging: boolean, dt: number) {
+    this.energyShown += (e - this.energyShown) * (1 - Math.exp(-(e < this.energyShown ? 3.5 : 14) * dt));
+    this.flash *= Math.exp(-5 * dt);
+    const g = this.energy, W = 760, H = 52, sk = 16;
+    g.clearRect(0, 0, W, H);
+    const bar = (x0: number, x1: number, c: string) => {
+      if (x1 <= x0) return;
+      const y0 = 8, y1 = 44, o0 = sk * (1 - y0 / H), o1 = sk * (1 - y1 / H);
+      g.fillStyle = c;
+      g.beginPath(); g.moveTo(x0 + o0, y0); g.lineTo(x1 + o0, y0); g.lineTo(x1 + o1, y1); g.lineTo(x0 + o1, y1); g.fill();
+    };
+    const w = W - sk - 4;
+    bar(0, w, 'rgba(12,14,20,0.62)');
+    bar(w - (w * this.energyShown) / 100, w, this.flash > 0.1 ? '#ff4a1c' : 'rgba(245,240,230,0.55)');
+    bar(w - (w * e) / 100, w, e < 22 ? '#ff4a1c' : charging ? '#a9ffe9' : boosting ? '#ffb03a' : '#3fe6c4');
+    // One notch per boost available.
+    for (let x = 13; x < 100; x += 13) bar(w - (w * x) / 100 - 2, w - (w * x) / 100 + 1, 'rgba(12,14,20,0.7)');
+  }
+}

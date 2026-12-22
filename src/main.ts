@@ -1,0 +1,56 @@
+import '@fontsource/barlow-condensed/500.css';
+import '@fontsource/barlow-condensed/600.css';
+import '@fontsource/barlow-condensed/700.css';
+import '@fontsource/barlow-condensed/700-italic.css';
+import '@fontsource/barlow-condensed/800-italic.css';
+import '@fontsource/barlow-condensed/900-italic.css';
+import './ui/style.css';
+import { GameAudio } from './audio/audio.ts';
+import { Game } from './game.ts';
+import type { QualityName } from './render/post.ts';
+import { gpuName, Stage } from './render/stage.ts';
+import { guessQuality, loadSettings, saveSettings } from './settings.ts';
+import { Track } from './sim/track.ts';
+import { Ui } from './ui/ui.ts';
+
+async function boot() {
+  const params = new URLSearchParams(location.search);
+  const settings = loadSettings();
+  const track = new Track();
+  let game: Game;
+  const audio = new GameAudio();
+  const ui = new Ui(track, {
+    race: () => game.toRace(), garage: () => game.toGarage(), settings: () => game.openSettings(), title: () => game.toTitle(),
+    resume: () => game.resume(), restart: () => game.toRace(true),
+    hull: () => game.changeHull(),
+    changed: (s, k) => { saveSettings(s); if (k === 'quality') location.reload(); else game.applySettings(); },
+    tick: (k) => audio.play(k === 'move' ? 'uiMove' : k === 'select' ? 'uiSelect' : 'uiBack'),
+  });
+  const canvas = document.getElementById('view') as HTMLCanvasElement;
+  const probe = document.createElement('canvas').getContext('webgl2', { powerPreference: 'high-performance' });
+  if (!probe) { ui.fail('This browser or machine does not offer WebGL 2, which the game needs.'); return; }
+  const gpu = gpuName(probe);
+  probe.getExtension('WEBGL_lose_context')?.loseContext();
+  const forced = params.get('quality') as QualityName | null;
+  const quality = forced ?? (settings.quality === 'auto' ? guessQuality(gpu) : settings.quality);
+  await Promise.all(['italic 800 40px "Barlow Condensed"', '500 40px "Barlow Condensed"', '700 40px "Barlow Condensed"', 'italic 900 40px "Barlow Condensed"'].map((f) => document.fonts.load(f)));
+  const stage = await Stage.create(canvas, quality, track, (f, l) => ui.progress(f, l));
+  ui.progress(0.9, 'Warming the engines');
+  game = new Game(stage, track, settings, audio, ui);
+  game.toTitle();
+  await stage.warm();
+  game.frame(1 / 60);
+  ui.progress(1, 'Ready');
+  ui.loaded();
+  // Test hook: lets the capture tool drive frames deterministically.
+  (window as unknown as { __zg: unknown }).__zg = { game, stage, track, settings, quality };
+  if (params.get('manual') !== null) game.manual = true;
+  game.start();
+}
+
+boot().catch((e) => {
+  console.error(e);
+  const p = document.querySelector('.load p');
+  if (p) p.textContent = `Could not start: ${e instanceof Error ? e.message : e}`;
+});
+
