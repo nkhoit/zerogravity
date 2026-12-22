@@ -85,7 +85,7 @@ export class Plumes {
           const inner = layer === 1;
           const r = z.r * (inner ? 0.5 : 0.92) * (1 + b * 0.12);
           const len = (inner ? 0.55 : 1) * (0.7 + t * 1.7 + b * 3.4) * (0.7 + z.r * 0.9);
-          this.l.makeScale(r, r, len).setPosition(z.x, z.y, z.z - 0.12);
+          this.l.makeScale(r / Math.sqrt(v.squash), r * Math.sqrt(v.squash), len).setPosition(z.x, z.y, z.z - 0.1);
           this.mesh.setMatrixAt(n, this.m.multiplyMatrices(v.world, this.l));
           this.param.setXY(n, (inner ? 2.7 : 0.40) * (0.45 + t * 0.6 + b * 1.35), 0.35 + b);
           this.tint.setXYZ(n, v.glow.r, v.glow.g, v.glow.b);

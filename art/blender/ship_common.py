@@ -5,8 +5,10 @@ lofts through rounded-polygon sections; armour, petals, louvres and light strips
 `panel`s, i.e. thick chamfered offsets of a (u, s) region of a hull, so they always
 follow the curvature underneath and leave real gaps between each other.
 """
+import filecmp
 import math
 import os
+import shutil
 
 import bmesh
 import bpy
@@ -104,27 +106,6 @@ class Loft(Surf):
         tail = c + (B - c) * np.clip((t - ARC) / (0.5 - ARC), 0, 1)
         out = np.where(t < -ARC, lead, np.where(t > ARC, tail, arc))
         return out.reshape(shape + (3,))
-
-
-class Rev(Surf):
-    """Barrel around +Y: u = angle, s = y, radius from a (y, r) table."""
-
-    du = 0.17
-
-    def __init__(self, c, table, sx=1.0, sz=1.0, n=2.0):
-        table = sorted(table)
-        self.y = np.array([t[0] for t in table], float)
-        self.r = np.array([t[1] for t in table], float)
-        self.c, self.sx, self.sz, self.n = np.array(c, float), sx, sz, n
-        self.period = 2 * math.pi
-        self.range = (self.y[0], self.y[-1])
-        self.orient(self.y.mean())
-
-    def __call__(self, u, s):
-        u, s = np.broadcast_arrays(np.asarray(u, float), np.asarray(s, float))
-        r = np.interp(s, self.y, self.r)
-        d = unit_ring(u, self.sx, self.sz, self.n)
-        return np.stack([self.c[0] + r * d[..., 0], self.c[1] + s, self.c[2] + r * d[..., 1]], -1)
 
 
 def unit_ring(t, sx=1.0, sz=1.0, n=2.0):
@@ -509,15 +490,15 @@ def nozzle(b, c, R, root, length, exit=(1.0, 1.0, 2.0), front=(1.0, 1.0, 2.0), p
     tip = 1.075 * R
     prof = [(y * T, tip + (root - tip) * q, 1 - m) for y, q, m in (
         (0, 0, 0), (0.12, 0.12, 0), (0.32, 0.42, 0.12), (0.55, 0.76, 0.5), (0.78, 0.96, 0.9), (1, 1, 1))]
-    skin_ = Bell(c, prof, front, exit)
+    shell = Bell(c, prof, front, exit)
     under = Bell(c, [(y, r - 0.045 * R, m) for y, r, m in prof], front, exit)
     a = np.linspace(0, 2 * math.pi, k, endpoint=False)
-    skin(b, "Metal", skin_, 0.80 * T, T, 0.12, (False, False), mirror, a)
+    skin(b, "Metal", shell, 0.80 * T, T, 0.12, (False, False), mirror, a)
     skin(b, "Carbon", under, 0.03 * T, 0.84 * T, 0.16, (False, False), mirror, a)
     st = 2 * math.pi / petals
     for i in range(petals):
         o = math.pi / 2 + (i - 0.5) * st
-        panel(b, "Metal", skin_, o + st * 0.022, o + st * 0.978, 0.035 * T, 0.785 * T, 0.0, 0.005, -0.03 * R, mirror=mirror, ds=T * 0.15, nu=max(4, round(k / petals)))
+        panel(b, "Metal", shell, o + st * 0.022, o + st * 0.978, 0.035 * T, 0.785 * T, 0.0, 0.005, -0.03 * R, mirror=mirror, ds=T * 0.15, nu=max(4, round(k / petals)))
 
     kw = dict(sx=exit[0], sz=exit[1], n=exit[2], k=k, mirror=mirror)
     lip = [(1.06, 0.055 * T), (1.105, 0.05 * T), (1.12, 0.032 * T), (1.11, 0.012 * T), (1.07, 0.0), (1.02, 0.0), (0.985, 0.012 * T), (0.965, 0.04 * T)]
@@ -775,7 +756,14 @@ def export_glb(path):
         export_normals=True, export_texcoords=True, export_materials="EXPORT", export_vertex_color="ACTIVE",
         export_active_vertex_color_when_no_material=True, export_animations=False, export_cameras=False, export_lights=False,
     )
-    os.replace(tmp, path)
+    try:
+        os.replace(tmp, path)
+    except PermissionError:
+        # Windows refuses to replace a file a dev server is reading, but allows overwriting it.
+        shutil.copyfile(tmp, path)
+        if not filecmp.cmp(tmp, path, shallow=False):
+            raise
+        os.remove(tmp)
 
 
 # ---------------------------------------------------------------------- preview

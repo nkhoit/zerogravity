@@ -54,6 +54,8 @@ export class ShipView {
   readonly group = new THREE.Group();
   readonly nozzles: Nozzle[] = [];
   readonly tips: THREE.Vector3[] = [];
+  /** Exhaust height over width, matching the shape of the nozzle exits. */
+  readonly squash: number;
   readonly glow: THREE.Color;
   readonly world = new THREE.Matrix4();
   private readonly tunnel = { value: 0 };
@@ -66,6 +68,7 @@ export class ShipView {
 
   constructor(gltf: GLTF, hull: Hull, livery: Livery, tex: THREE.Texture) {
     this.glow = new THREE.Color(livery.glow);
+    this.squash = hull === 'ironwake' ? 0.66 : hull === 'solstice' ? 0.63 : 1;
     const root = gltf.scene.getObjectByName(hull)!;
 
     const uni = { tLiv: { value: tex }, uTun: this.tunnel, uS: this.trackS, uHeat: this.heat };

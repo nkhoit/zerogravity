@@ -185,7 +185,8 @@ export class Game {
       const p = Float32Array.from(d).sort()[Math.floor(d.length * 0.1)];
       this.target = clamp(p, 1000 / 120, 1000 / 58);
     }
-    this.avg += (Math.min(ms, 60) - this.avg) * Math.min(1, ms / 350);
+    // Clipped, so one stray hitch cannot talk us into a lower resolution.
+    this.avg += (Math.min(ms, this.target * 2) - this.avg) * Math.min(1, Math.min(ms, 50) / 350);
     if (this.avg > this.target * 1.18 && st.adaptive > 0.5) {
       this.onTime = 0;
       if ((this.late += ms) > 600) {
