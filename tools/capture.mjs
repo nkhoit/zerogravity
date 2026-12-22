@@ -52,6 +52,9 @@ const press = (sel) => page.evaluate((s) => document.querySelector(s).click(), s
 
 const shots = {
   title: async (id) => { await page.evaluate(() => { window.play(2.2); }); await snap(id); },
+  title2: async (id) => { await page.evaluate(() => { window.play(5); }); await snap(id); },
+  title3: async (id) => { await page.evaluate(() => { window.play(5); }); await snap(id); },
+  title4: async (id) => { await page.evaluate(() => { window.play(4); }); await snap(id); },
   garage: async (id) => { await press('[data-a=garage]'); await page.evaluate(() => window.play(1.5)); await snap(id); },
   grid: async (id) => { await page.evaluate(() => { window.__zg.game.toRace(); window.play(2.4); }); await snap(id); },
   grid2: async (id) => { await page.evaluate(() => { window.__zg.game.toRace(); window.play(3.6); }); await snap(id); },

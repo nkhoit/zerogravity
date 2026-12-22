@@ -89,6 +89,8 @@ export class Director {
   private anchor = 0;
   private side = 1;
   private subject = 0;
+  private age = 0;
+  private readonly tmp = new THREE.Vector3();
 
   reset() { this.shot = -1; this.shotT = 0; }
 
@@ -103,14 +105,27 @@ export class Director {
   live(cam: THREE.PerspectiveCamera, world: World, poses: Pose[], dt: number, focus: boolean): boolean {
     const track = world.track;
     this.shotT -= dt;
+    this.age += dt;
+    // Cut away when another ship is about to fill the lens.
+    if (this.age > 0.7) for (let i = 0; i < poses.length; i++) {
+      if (i === this.subject) continue;
+      const q = this.point(track, poses[i].dist, poses[i].d, poses[i].h, this.tmp);
+      if (q.distanceToSquared(this.pos) < 46) { this.shotT = 0; break; }
+    }
     let cut = false;
     if (this.shotT <= 0 || this.shot < 0) {
       cut = true;
       this.shot = (this.shot + 1) % 4;
       this.shotT = [5.5, 3.6, 5, 4][this.shot];
+      this.age = 0;
       this.subject = focus ? 0 : world.order[Math.floor(Math.random() * 4)].index;
-      this.side = Math.random() < 0.5 ? -1 : 1;
-      this.anchor = poses[this.subject].dist + 330;
+      // Film from the emptier side of the ship.
+      let left = 0, right = 0;
+      for (let i = 0; i < poses.length; i++) if (i !== this.subject && Math.abs(poses[i].dist - poses[this.subject].dist) < 24) { if (poses[i].d < poses[this.subject].d) left++; else right++; }
+      this.side = left === right ? (Math.random() < 0.5 ? -1 : 1) : left > right ? 1 : -1;
+      this.anchor = poses[this.subject].dist + 300;
+      // A trackside camera needs a clear view down a straight.
+      if (this.shot === 1 && [0, 100, 200, 300].some((a) => Math.abs(track.sample(track.kYaw, this.anchor - a)) > 0.0012 || Math.abs(track.sample(track.kPitch, this.anchor - a)) > 0.0015 || track.tunnelAmount(this.anchor - a) > 0)) { this.shot = 2; this.shotT = 5; }
     }
     const p = poses[this.subject], ship = world.ships[this.subject];
     const u = this.shotT;
@@ -118,11 +133,12 @@ export class Director {
     const f = track.frame(p.dist, this.f);
     cam.up.set(f.ux, f.uy, f.uz);
     if (this.shot === 0) {
-      this.point(track, p.dist + 9 + u * 0.8, p.d + this.side * (4.5 + u * 0.5), 1.5 + u * 0.15, this.pos);
+      this.point(track, p.dist + 9 + u * 0.8, p.d + this.side * (5.2 + u * 0.5), 1.9 + u * 0.15, this.pos);
       this.point(track, p.dist - 3, p.d, p.h, this.at);
     } else if (this.shot === 1) {
       const half = track.half(this.anchor);
-      this.point(track, this.anchor, this.side * (half - 2), 2.4, this.pos);
+      this.point(track, this.anchor, this.side * (half - 1), 6.5, this.pos);
+      if (p.dist > this.anchor + 45) this.shotT = 0;
       this.point(track, p.dist, p.d, p.h, this.at);
       cam.fov = clamp(5200 / Math.max(60, this.pos.distanceTo(this.at)), 16, 62);
       const e = track.frame(this.anchor, this.f); cam.up.set(e.ux, e.uy, e.uz);

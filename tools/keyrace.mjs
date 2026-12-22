@@ -39,10 +39,10 @@ while (Date.now() - t0 < 200000) {
   const now = Date.now();
   const st = await page.evaluate(() => {
     const g = window.__zg.game, w = g.world, p = w.player, T = window.__zg.track, v = Math.max(40, p.speed);
-    const s = p.dist, look = 40 + v * 0.42, ahead = [];
+    const s = p.dist, look = 30 + v * 0.45, ahead = [];
     for (let a = 0; a < 340; a += 34) ahead.push(T.sample(T.kYaw, s + a));
     let block = 0; for (const o of w.ships) if (o !== p) { const ds = o.dist - p.dist, dd = o.d - p.d; if (ds > 0 && ds < 45 && Math.abs(dd) < 4) block = dd > 0 ? -1 : 1; }
-    return { state: g.state, phase: w.phase, t: w.time, v, d: p.d, half: T.half(s + look), k: T.sample(T.kYaw, s + v * 0.24), aim: T.lineAt(s + look) * 0.6, look, course: Math.atan2(p.w, Math.max(30, p.u)), cap: p.maxYaw(v), assist: p.assist, ahead, energy: p.energy, boosting: p.boosting, block, fin: p.finished, pos: p.position };
+    return { state: g.state, phase: w.phase, t: w.time, v, d: p.d, half: T.half(s + look), k: T.sample(T.kYaw, s + v * 0.25), aim: T.lineAt(s + look) * 0.55, look, nose: p.psi, yawRate: p.yawRate, strip: p.energy < 70 ? T.recharge.find((r) => { const q = ((s % T.length) + T.length) % T.length; return q > r.s0 - 180 && q < r.s1 - 20; }) ?? null : null, course: Math.atan2(p.w, Math.max(30, p.u)), cap: p.maxYaw(v), assist: p.assist, ahead, energy: p.energy, boosting: p.boosting, block, fin: p.finished, pos: p.position };
   });
   if (st.state === 'results') break;
   if (st.phase === 'countdown') { await key('w', st.t > -0.45); }
@@ -51,11 +51,14 @@ while (Date.now() - t0 < 200000) {
     let obs = null;
     while (queue.length && now - queue[0][0] >= 130) obs = queue.shift()[1];
     if (obs) {
-      const aim = Math.max(-obs.half + 5, Math.min(obs.half - 5, obs.aim + obs.block * 5));
-      const need = (obs.k * obs.v * (1 - obs.assist * 0.8) + (Math.atan2(aim - obs.d, obs.look) - obs.course) * 2.6) / obs.cap;
+      const line = obs.strip ? (obs.strip.d0 + obs.strip.d1) / 2 : obs.aim;
+      const aim = Math.max(-obs.half + 5, Math.min(obs.half - 5, line + obs.block * 5));
+      // Same anticipation as tools/human.ts: players steer for where the nose will be when they react.
+      const seen = obs.course * 0.5 + (obs.nose + obs.yawRate * 0.12) * 0.5;
+      const need = (obs.k * obs.v * 0.85 + (Math.atan2(aim - obs.d, obs.look) - seen) * 2.3) / obs.cap;
       // Digital key: hold when a lot is needed, tap when a little is.
-      phase = (phase + 1) % 4;
-      const mag = Math.abs(need), on = mag > 0.62 || (mag > 0.10 && phase < Math.round(mag / 0.62 * 4));
+      phase = (phase + 1) % 5;
+      const mag = Math.abs(need), on = mag > 0.7 || (mag > 0.12 && phase < Math.round(mag / 0.7 * 5));
       await key('a', on && need < 0); await key('d', on && need > 0);
       await key('q', need < -1.02); await key('e', need > 1.02);
       const worst = Math.max(...obs.ahead.map(Math.abs));
