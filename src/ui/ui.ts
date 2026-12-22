@@ -10,7 +10,7 @@ export const fmt = (t: number) => {
   const m = Math.floor(t / 60), s = t - m * 60;
   return `${m}:${s < 10 ? '0' : ''}${s.toFixed(3)}`;
 };
-const ord = (n: number) => (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th');
+export const ord = (n: number) => (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th');
 
 let marks = 0;
 const wordmark = () => {
@@ -53,7 +53,8 @@ export class Ui {
   private overlayClose: (() => void) | null = null;
   private rows: HTMLElement[] = [];
   private row = 0;
-  private pending = 0;
+  /** A graphics choice made with the arrow keys that still needs Enter. */
+  private dirty: HTMLSelectElement | null = null;
   private readonly el: Record<string, HTMLElement> = {};
   private readonly cache = new Map<HTMLElement, string>();
   private readonly dots: SVGCircleElement[] = [];
@@ -115,7 +116,7 @@ export class Ui {
     if (this.overlay) { this.navOverlay(dir); return; }
     if (!this.screen) return;
     const garage = this.screen.classList.contains('garage');
-    if (dir === 'back') { if (garage) { this.on.tick('back'); this.on.title(); } return; }
+    if (dir === 'back') { if (garage || this.screen.classList.contains('results')) { this.on.tick('back'); this.on.title(); } return; }
     if (garage && dir !== 'ok') {
       const across = dir === 'left' || dir === 'right', fwd = dir === 'right' || dir === 'up';
       const l = [...this.screen.querySelectorAll<HTMLElement>(across ? '.ships button' : '.seg button')];
@@ -128,18 +129,28 @@ export class Ui {
     else this.items[this.index]?.click();
   }
 
+  private applyDirty() {
+    const d = this.dirty;
+    this.dirty = null;
+    d?.dispatchEvent(new Event('change'));
+  }
+
+  /** Show a setting that was changed from outside the sheet. */
+  sync(s: Settings) {
+    this.overlay?.querySelectorAll<HTMLInputElement>('input[type=range]').forEach((i) => { i.value = String(s[i.dataset.s as keyof Settings]); });
+  }
+
   /** Up and down walk every setting and button; left and right change the selected setting. */
   private navOverlay(dir: Nav) {
     if (dir === 'back') { this.closeOverlay(); return; }
     const l = this.rows, cur = l[this.row];
     const input = cur?.querySelector<HTMLInputElement | HTMLSelectElement>('[data-s]') ?? null;
     const across = dir === 'left' ? -1 : dir === 'right' ? 1 : 0;
-    if (dir === 'ok') { if (input instanceof HTMLInputElement && input.type === 'checkbox') input.click(); else if (!input) cur?.click(); return; }
+    if (dir === 'ok') { if (input === this.dirty && input) this.applyDirty(); else if (input instanceof HTMLInputElement && input.type === 'checkbox') input.click(); else if (!input) cur?.click(); return; }
     if (input && across) {
       if (input instanceof HTMLSelectElement) {
         input.selectedIndex = Math.max(0, Math.min(input.options.length - 1, input.selectedIndex + across));
-        clearTimeout(this.pending);
-        this.pending = window.setTimeout(() => input.dispatchEvent(new Event('change')), 700);
+        this.dirty = input;
       } else if (input.type === 'checkbox') input.click();
       else { if (across > 0) input.stepUp(); else input.stepDown(); input.dispatchEvent(new Event('input')); }
       this.on.tick('move');
@@ -202,7 +213,7 @@ export class Ui {
       <label class="row"><span>Adaptive resolution</span><input type="checkbox" data-s="adaptive" ${s.adaptive ? 'checked' : ''}></label>
       ${range('assist', 'Steering assist', 0, 1, 0.1)}${range('blur', 'Motion blur', 0, 1.5, 0.1)}${range('shake', 'Camera shake', 0, 1.5, 0.1)}${range('fov', 'Field of view', -10, 14, 1)}
       ${range('master', 'Volume', 0, 1, 0.05)}${range('music', 'Music', 0, 1, 0.05)}${range('sfx', 'Effects', 0, 1, 0.05)}
-      <div class="note">Rendering on ${gpu}. Changing graphics reloads the page${paused ? ' and ends this race. Steering assist applies from the next race' : ''}.</div></div>
+      <div class="note">Rendering on ${gpu}. Press Enter to apply a graphics change. It reloads the page${paused ? ' and ends this race. Steering assist applies from the next race' : ''}.</div></div>
       <div><h3>Controls</h3><div class="keys">
         <span><kbd>W</kbd> <kbd>↑</kbd></span><span>Accelerate</span><span><kbd>A</kbd> <kbd>D</kbd> <kbd>←</kbd> <kbd>→</kbd></span><span>Steer</span>
         <span><kbd>Q</kbd> <kbd>E</kbd></span><span>Air brakes for tight turns (or <kbd>Z</kbd> <kbd>X</kbd>)</span>
@@ -210,10 +221,11 @@ export class Ui {
         <span><kbd>C</kbd></span><span>Change view</span><span><kbd>Esc</kbd> <kbd>P</kbd></span><span>Pause</span><span><kbd>M</kbd></span><span>Mute</span></div>
         <div class="note">Gamepad: stick steers, RT accelerates, LT brakes, LB and RB are air brakes, X boosts. Press accelerate just before GO for a launch boost. Green strips recharge energy.</div></div></div>
       <div class="acts">${paused ? '<button class="btn" data-a="resume">Resume</button><button class="btn quiet" data-a="restart">Restart race</button><button class="btn quiet" data-a="title">Quit to title</button>' : '<button class="btn" data-a="close">Done</button>'}</div></div></div>`);
+    const was = s.quality;
     el.querySelectorAll<HTMLInputElement>('[data-s]').forEach((i) => i.addEventListener(i.type === 'range' ? 'input' : 'change', () => {
       const k = i.dataset.s as keyof Settings;
       (s as unknown as Record<string, unknown>)[k] = i.type === 'range' ? +i.value : i.type === 'checkbox' ? i.checked : i.value;
-      this.on.changed(s, k);
+      if (k !== 'quality' || i.value !== was) this.on.changed(s, k);
     }));
     const act = (a: string, fn: () => void) => el.querySelector(`[data-a=${a}]`)?.addEventListener('click', () => { this.closeOverlay(true); this.on.tick('select'); fn(); });
     act('resume', () => this.on.resume()); act('restart', () => this.on.restart()); act('title', () => this.on.title()); act('close', onClose);
@@ -230,6 +242,7 @@ export class Ui {
     if (!this.overlay) return;
     this.overlay.remove();
     this.overlay = null;
+    this.dirty = null;
     const c = this.overlayClose;
     this.overlayClose = null;
     if (!silent) { this.on.tick('back'); c?.(); }
@@ -268,10 +281,10 @@ export class Ui {
     this.call.replaceChildren(e);
     if (n === 0) setTimeout(() => e.remove(), 900);
   }
-  message(text: string, sub = '') {
-    const e = h(`<div class="msg">${text}${sub ? `<small>${sub}</small>` : ''}</div>`);
+  message(text: string, sub = '', big = false) {
+    const e = h(`<div class="msg${big ? ' win' : ''}">${text}${sub ? `<small>${sub}</small>` : ''}</div>`);
     this.call.replaceChildren(e);
-    setTimeout(() => e.remove(), 1900);
+    setTimeout(() => e.remove(), big ? 2800 : 1900);
   }
   moved(delta: number) {
     const p = this.hud.querySelector('.pos')!;

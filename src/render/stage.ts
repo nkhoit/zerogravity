@@ -48,7 +48,7 @@ export class Stage {
   private readonly glow = new Underglow();
   private readonly streaks = new Streaks();
   private trails: Trails | null = null;
-  private readonly sun = new THREE.DirectionalLight(SUN_COLOR, 6.2);
+  private readonly sun = new THREE.DirectionalLight(SUN_COLOR, 7.6);
   private readonly sky: Sky;
   private readonly water: Water;
   private post: Post;
@@ -98,6 +98,7 @@ export class Stage {
     const pm = new THREE.PMREMGenerator(st.renderer);
     st.scene.environment = pm.fromCubemap(st.sky.target.texture as unknown as THREE.CubeTexture).texture;
     pm.dispose();
+    st.scene.environmentIntensity = 0.82;
     progress(0.68, 'Laying the circuit');
     await breathe();
     const kit = readKit(world);

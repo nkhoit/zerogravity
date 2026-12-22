@@ -108,7 +108,11 @@ export class Scenery {
     const inLoop = (s: number) => { const q = mod(s, L); return q > loop0 - 60 && q < loop1 + 60; };
 
     put('gate_start', 0, 0);
-    for (const s of [330, 700, 1120, 1490, 1800, 2130, 2420, 2720, 3860, 4860, 5150, 5420, 5700, 5960, 6240, 6520, 6780, 7080, 7330, 7560]) put('gantry', s, 0);
+    for (const s of [330, 700, 1120, 1490, 1800, 2130, 2420, 2720, 3860, 4860, 5150, 5420, 5700, 5960, 6240, 6520, 6780, 7080, 7330, 7560]) {
+      put('gantry', s, 0);
+      // Pull the feet in so they stand on the barriers whatever the road width.
+      out[out.length - 1].matrix.scale(new THREE.Vector3((track.half(s) + 1.6) / 22.45, 1, 1));
+    }
     // Pylons only where there is open sea below, not another stretch of road.
     const c = track.c;
     const clearBelow = (x: number, y: number, z: number, self: number) => {

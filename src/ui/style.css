@@ -50,7 +50,7 @@ body { font: 500 calc(var(--u) * 1.7)/1.25 "Barlow Condensed", "Arial Narrow", s
 .hud .tags .off { color: var(--dim); }
 .hud .chaser { position: absolute; left: 50%; bottom: calc(var(--u) * 1.6); font-size: calc(var(--u) * 1.95); font-weight: 700; text-align: center; opacity: 0; transition: opacity 0.2s; }
 .hud .chaser::before { content: ""; display: block; margin: 0 auto calc(var(--u) * 0.3); width: 0; border: calc(var(--u) * 0.8) solid transparent; border-top: 0; border-bottom: calc(var(--u) * 1) solid var(--hot); }
-.hud .ahead { position: absolute; left: 0; top: 0; white-space: nowrap; font-size: calc(var(--u) * 1.95); font-weight: 700; will-change: transform; }
+.hud .ahead { position: absolute; left: 0; top: 0; white-space: nowrap; font-size: calc(var(--u) * 1.95); font-weight: 700; will-change: transform; background: rgba(11, 13, 18, 0.62); padding: 0.05em 0.5em; text-shadow: none; }
 .hud .ahead::before { content: ""; position: absolute; left: 50%; top: calc(100% + 3px); width: 2px; height: calc(var(--u) * 1.5); background: var(--paper); opacity: 0.8; }
 .hud .ahead em { font-style: normal; color: var(--amber); margin-left: 0.4em; font-variant-numeric: tabular-nums; }
 
@@ -60,6 +60,8 @@ body { font: 500 calc(var(--u) * 1.7)/1.25 "Barlow Condensed", "Arial Narrow", s
 .call .big.pop { animation: pop 0.9s cubic-bezier(0.1, 0.9, 0.2, 1) both; }
 @keyframes pop { 0% { transform: scale(1.9); opacity: 0; } 18% { transform: scale(1); opacity: 1; } 75% { opacity: 1; } 100% { transform: scale(0.94); opacity: 0; } }
 .call .msg { font-size: calc(var(--u) * 6.4); line-height: 1; animation: msg 1.9s both; }
+.call .msg.win { font-size: calc(var(--u) * 13); animation-duration: 2.8s; }
+.call .msg.win small { font-size: 0.3em; }
 .call .msg small { display: block; font-size: 0.45em; font-weight: 700; margin-top: 0.2em; color: var(--amber); font-variant-numeric: tabular-nums; }
 @keyframes msg { 0% { transform: translateX(6%) skewX(-10deg); opacity: 0; } 12% { transform: none; opacity: 1; } 80% { opacity: 1; } 100% { transform: translateX(-3%); opacity: 0; } }
 

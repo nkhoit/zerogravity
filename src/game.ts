@@ -12,7 +12,7 @@ import { clamp } from './sim/math.ts';
 import { makeFrame } from './sim/track.ts';
 import type { Track } from './sim/track.ts';
 import { World } from './sim/world.ts';
-import { fmt, Ui } from './ui/ui.ts';
+import { fmt, ord, Ui } from './ui/ui.ts';
 
 type State = 'title' | 'garage' | 'intro' | 'race' | 'results';
 const INTRO = 5.2;
@@ -59,6 +59,8 @@ export class Game {
   private shown = 0;
   private online = false;
   private hints = 0;
+  private prompted = false;
+  private unmuted = 0.8;
 
   constructor(stage: Stage, track: Track, settings: Settings, audio: GameAudio, ui: Ui) {
     this.stage = stage; this.track = track; this.settings = settings; this.audio = audio; this.ui = ui;
@@ -120,7 +122,7 @@ export class Game {
     if (this.charging) this.audio.play('rechargeLoopStop');
     this.world = new World(this.track, { seed: this.seed++, hull: this.settings.hull, difficulty: this.settings.difficulty, assist: this.settings.assist });
     this.stage.attach(this.world);
-    this.finishT = -1; this.count = 9; this.hurt = 0; this.charging = false; this.online = false;
+    this.finishT = -1; this.count = 9; this.hurt = 0; this.charging = false; this.online = false; this.prompted = false;
     this.passed = this.world.ships.map((s) => s.dist);
     this.fade = 0;
   }
@@ -145,7 +147,12 @@ export class Game {
   resume() { this.paused = false; this.audio.setPaused(false); this.boostHeld = true; }
 
   private action(a: Action) {
-    if (a === 'mute') { this.settings.master = this.settings.master > 0 ? 0 : 0.8; this.applySettings(); saveSettings(this.settings); return; }
+    if (a === 'mute') {
+      const s = this.settings;
+      if (s.master > 0) { this.unmuted = s.master; s.master = 0; } else s.master = this.unmuted;
+      this.applySettings(); saveSettings(s); this.ui.sync(s);
+      return;
+    }
     if (this.state === 'race' || this.state === 'intro') {
       if (a === 'pause') { if (this.paused) this.ui.closeOverlay(); else if (this.state === 'race') this.pause(); else this.t = INTRO; return; }
       if (this.paused) { if (a === 'restart') this.toRace(true); else if (a !== 'view') this.ui.nav(a); return; }
@@ -154,7 +161,7 @@ export class Game {
       return;
     }
     // Boost and accelerate double as confirm, so ignore a press carried over the finish line.
-    if (this.state === 'results' && a === 'ok' && performance.now() - this.resultsAt < 900) return;
+    if (this.state === 'results' && (a === 'ok' || a === 'back') && performance.now() - this.resultsAt < 900) return;
     if (a === 'pause' || a === 'back') this.ui.nav('back');
     else if (a === 'restart') { if (this.state === 'results') this.toRace(true); }
     else if (a !== 'view') this.ui.nav(a);
@@ -187,12 +194,14 @@ export class Game {
     }
     // Clipped, so one stray hitch cannot talk us into a lower resolution.
     this.avg += (Math.min(ms, this.target * 2) - this.avg) * Math.min(1, Math.min(ms, 50) / 350);
-    if (this.avg > this.target * 1.18 && st.adaptive > 0.5) {
+    // Trade a little sharpness for 120 fps, but a lot only to reach 60.
+    const goal = st.adaptive > 0.85 ? this.target : Math.max(this.target, 1000 / 62);
+    if (this.avg > goal * 1.18 && st.adaptive > 0.5) {
       this.onTime = 0;
       if ((this.late += ms) > 600) {
         if (this.trial) this.patience = Math.min(this.patience * 2, 160000);
         this.trial = false;
-        this.late = 0; this.avg = this.target;
+        this.late = 0; this.avg = goal;
         st.adaptive = Math.max(0.5, st.adaptive - 0.1);
         this.resize();
       }
@@ -212,6 +221,7 @@ export class Game {
     this.fade = Math.min(1, this.fade + dt * 2.8);
     this.hurt *= Math.exp(-4 * dt);
 
+    if (this.state !== 'race' || this.paused) this.input.consumed();
     if (this.state === 'title') { alpha = w.advance(dt); w.events.length = 0; mode = 'live'; }
     else if (this.state === 'garage') { mode = 'showroom'; }
     else if (this.state === 'intro') {
@@ -220,12 +230,16 @@ export class Game {
       if (this.t >= INTRO) { this.state = 'race'; w.start(); this.stage.rig.snap(w.player); this.ui.hudVisible(true); this.audio.setMusic('race', 0.4); mode = 'chase'; if (!this.manual && !document.hasFocus()) this.pause(); }
     } else if (!this.paused) {
       Object.assign(w.input, inp);
+      const n0 = w.ticks;
       alpha = w.advance(dt);
+      // Fast displays draw some frames without a physics step; keep the tap for the next one.
+      if (w.ticks !== n0) this.input.consumed();
       this.handleEvents();
       if (w.phase === 'countdown') {
         const n = Math.ceil(-w.time);
         if (n !== this.count && n <= 3 && n > 0) { this.ui.countdown(n); this.audio.play('countdown'); this.count = n; }
       } else if (this.count !== 0) { this.count = 0; this.ui.countdown(0); this.audio.play('go'); }
+      if (!this.prompted && w.time > 1.4 && w.time < 20 && w.player.speed < 5) { this.prompted = true; this.ui.message('Hold W to accelerate', 'A and D steer'); }
       if (w.boostOnline && !this.online) { this.online = true; this.ui.message('Boost online'); }
       if (this.hints < 2 && w.player.energy < 55 && !w.player.recharging && w.time > 12) { this.hints = w.player.lap >= 2 ? 2 : this.hints + 1; if (this.hints === 1 || w.player.lap >= 2) this.ui.message('Energy running down', 'Green strips recharge it'); }
       if (w.player.finished) {
@@ -285,7 +299,7 @@ export class Game {
           }
           break;
         case 'finish':
-          if (mine) { this.audio.play('finish'); this.ui.message(p.position === 1 ? 'You win' : 'Finish', fmt(p.finishTime)); this.ui.hudVisible(false); this.record(p.bestLap); }
+          if (mine) { this.audio.play('finish'); this.ui.message(p.position === 1 ? 'You win' : `${p.position}${ord(p.position)} place`, fmt(p.finishTime), true); this.ui.hudVisible(false); this.record(p.bestLap); }
           break;
         case 'wrecked': this.burst(e.ship, 0, 160); if (mine) { this.audio.play('wrecked'); this.ui.message('Wrecked', 'Back on track in a moment'); this.stage.rig.bump(1); } break;
         case 'position': this.ui.moved(e.value); this.audio.play(e.value > 0 ? 'overtake' : 'overtaken', { intensity: 0.5 }); break;

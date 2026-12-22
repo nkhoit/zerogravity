@@ -72,7 +72,7 @@ void main(){
     // The road itself already reflects its own walls analytically.
     if(hc.a > 0.55 && hc.a < 0.80) return;
     vec3 sky = textureLod(uSky, normalize(vec3(R.x, max(R.y,0.02), R.z)), 4.0).rgb;
-    gl_FragColor = vec4(min(hc.rgb, vec3(10.0))-min(sky, vec3(2.0))*0.45, F*e.x*e.y*smoothstep(220.0,60.0,t));
+    gl_FragColor = vec4(min(hc.rgb, vec3(10.0))-min(sky, vec3(2.0))*0.45, F*e.x*e.y*smoothstep(95.0,30.0,t));
   }
 }`;
 /** Ambient occlusion from depth alone, half resolution: seats ships, stands and barriers on what they touch. */
@@ -136,7 +136,7 @@ void main(){
   float lum = dot(c, vec3(0.2126,0.7152,0.0722));
   c = max(mix(vec3(lum), c, uSat), 0.0);
   // Cool the shadows, warm the lights.
-  c *= mix(vec3(0.93,1.0,1.10), vec3(1.035,1.0,0.955), smoothstep(0.02,0.7,lum));
+  c *= mix(vec3(0.88,0.99,1.14), vec3(1.035,1.0,0.955), smoothstep(0.02,0.7,lum));
   // Bleed very bright colour toward white so lights look hot, not painted.
   float pk = max(c.r,max(c.g,c.b)); c = mix(c, vec3(pk), smoothstep(1.2, 9.0, pk)*0.55);
   c = gt(c);

@@ -47,7 +47,7 @@ export class Plumes {
           float f = abs(dot(normalize(vN), normalize(vV)));
           float n = texture(uNoise, vec3(vA*0.16, vZ*0.7 - uTime*5.0, uTime*0.7)).g;
           float body = pow(f, 1.9) * pow(clamp(1.0 - vZ, 0.0, 1.0), 2.1) * smoothstep(0.0, 0.03, vZ);
-          float dia = 1.0 + 0.85*vP.y*pow(0.5 + 0.5*cos(vZ*34.0 - 0.6), 3.0)*(1.0 - vZ);
+          float dia = 1.0 + 2.0*vP.y*pow(0.5 + 0.5*cos(vZ*34.0 - 0.6), 3.0)*(1.0 - vZ);
           float hot = body * (0.55 + 0.9*n) * dia;
           // Edges break up into licks of flame; the core stays solid and white-hot.
           float lick = smoothstep(0.30, 0.62, n + (1.0 - vZ)*0.35 - (1.0 - f)*0.25);
@@ -84,10 +84,10 @@ export class Plumes {
         for (let layer = 0; layer < 2; layer++) {
           const inner = layer === 1;
           const r = z.r * (inner ? 0.5 : 0.92) * (1 + b * 0.12);
-          const len = (inner ? 0.55 : 1) * (0.7 + t * 1.7 + b * 3.4) * (0.7 + z.r * 0.9);
+          const len = (inner ? 0.78 : 1) * (0.7 + t * 1.6 + b * 2.5) * (0.7 + z.r * 0.9);
           this.l.makeScale(r / Math.sqrt(v.squash), r * Math.sqrt(v.squash), len).setPosition(z.x, z.y, z.z - 0.1);
           this.mesh.setMatrixAt(n, this.m.multiplyMatrices(v.world, this.l));
-          this.param.setXY(n, (inner ? 2.7 : 0.40) * (0.45 + t * 0.6 + b * 1.35), 0.35 + b);
+          this.param.setXY(n, (inner ? 2.7 : 0.62) * (0.45 + t * 0.6 + b * 1.35), 0.35 + b);
           this.tint.setXYZ(n, v.glow.r, v.glow.g, v.glow.b);
           n++;
         }
@@ -206,7 +206,7 @@ export class Underglow {
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
       vertexShader: 'attribute vec4 iTint; varying vec2 vU; varying vec4 vT; void main(){ vU = uv*2.0-1.0; vT = iTint; gl_Position = projectionMatrix*viewMatrix*instanceMatrix*vec4(position,1.0); }',
       fragmentShader: `varying vec2 vU; varying vec4 vT; void main(){ float r = length(vU*vec2(1.0,1.0)); float b = smoothstep(1.0,0.15,r);
-        float g = pow(max(1.0-length(vU*vec2(1.15,1.05)-vec2(0.0,-0.22)),0.0),2.0)*smoothstep(1.0,0.55,abs(vU.y))*smoothstep(1.0,0.6,abs(vU.x)); gl_FragColor = vec4(vT.rgb*g, b*b*vT.a); }`,
+        float g = pow(max(1.0-length(vU*vec2(1.15,1.05)-vec2(0.0,-0.34)),0.0),2.2)*smoothstep(1.0,0.55,abs(vU.y))*smoothstep(1.0,0.6,abs(vU.x)); gl_FragColor = vec4(vT.rgb*g, b*b*vT.a); }`,
     }), 8);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 12;
@@ -223,7 +223,7 @@ export class Underglow {
         f.ry * w, f.uy, -f.ty * l, f.py + f.ry * p.d + f.uy * 0.06,
         f.rz * w, f.uz, -f.tz * l, f.pz + f.rz * p.d + f.uz * 0.06, 0, 0, 0, 1);
       this.mesh.setMatrixAt(i, this.m);
-      const k = (0.09 + ship.boostLevel * 0.26) / (0.6 + p.h * 0.5);
+      const k = (0.09 + ship.boostLevel * 0.5) / (0.6 + p.h * 0.5);
       this.tint.setXYZW(i, v.glow.r * k, v.glow.g * k, v.glow.b * k, 0.72 / (1 + p.h * 0.25));
     }
     this.mesh.count = views.length;
@@ -295,7 +295,7 @@ export class Streaks {
     const seed = new Float32Array(STREAKS * 4);
     for (let i = 0; i < STREAKS; i++) {
       const a = Math.random() * 6.283, r = 3.5 + Math.random() * 15;
-      seed.set([Math.cos(a) * r, Math.max(-1.6, Math.sin(a) * r * 0.7 + 3), Math.random() * 130, Math.random()], i * 4);
+      seed.set([Math.cos(a) * r, Math.min(4.5, Math.max(-1.6, Math.sin(a) * r * 0.5 + 1.2)), Math.random() * 130, Math.random()], i * 4);
     }
     g.setAttribute('iSeed', new THREE.InstancedBufferAttribute(seed, 4));
     this.mesh = new THREE.InstancedMesh(g, new THREE.ShaderMaterial({
@@ -303,7 +303,7 @@ export class Streaks {
       vertexShader: /* glsl */ `attribute vec4 iSeed; uniform float uDist; uniform float uLen; uniform float uAlpha; uniform mat4 uFrame; varying vec2 vU; varying float vA;
         void main(){ vU = uv*2.0-1.0; float z = mod(iSeed.z - uDist*(0.85+0.3*iSeed.w), 130.0) - 12.0;
           vec4 a = viewMatrix*uFrame*vec4(iSeed.xy, -z, 1.0), b = viewMatrix*uFrame*vec4(iSeed.xy, -z - uLen*(0.6+iSeed.w), 1.0);
-          vec4 c = mix(a, b, uv.y); vec3 s = normalize(cross(normalize(b.xyz-a.xyz), normalize(-c.xyz))); c.xyz += s*position.x*0.034;
+          vec4 c = mix(a, b, uv.y); vec3 s = normalize(cross(normalize(b.xyz-a.xyz), normalize(-c.xyz))); c.xyz += s*position.x*0.055;
           vA = uAlpha*smoothstep(118.0, 50.0, z)*smoothstep(-10.0, 6.0, z)*(0.3+0.7*iSeed.w); gl_Position = projectionMatrix*c; }`,
       fragmentShader: 'varying vec2 vU; varying float vA; void main(){ gl_FragColor = vec4(vec3(1.0,0.93,0.84)*max(1.0-vU.x*vU.x, 0.0)*max(1.0-vU.y*vU.y, 0.0)*vA, 1.0); }',
     }), STREAKS);
@@ -318,7 +318,7 @@ export class Streaks {
     this.u.uFrame.value.set(f.rx, f.ux, -f.tx, f.px, f.ry, f.uy, -f.ty, f.py, f.rz, f.uz, -f.tz, f.pz, 0, 0, 0, 1);
     this.u.uDist.value = mod(dist, 130 * 2000);
     this.u.uLen.value = 1 + speed * 0.022 + boost * 6;
-    this.u.uAlpha.value = Math.max(0, (speed - 100) / 100) * 0.18 + boost * 0.9;
+    this.u.uAlpha.value = Math.max(0, (speed - 100) / 100) * 0.12 + boost * 0.42;
     this.mesh.visible = this.u.uAlpha.value > 0.01;
   }
 }

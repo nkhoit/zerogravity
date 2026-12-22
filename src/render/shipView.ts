@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
-import { KMH } from '../sim/ship.ts';
+import { KMH, WRECK_TIME } from '../sim/ship.ts';
 import type { Pose, Ship } from '../sim/ship.ts';
 import { makeFrame } from '../sim/track.ts';
 import type { Track } from '../sim/track.ts';
@@ -77,7 +77,9 @@ export class ShipView {
       final: `{ float r = 0.5 + 0.5 * cos((uS + 2.0 - 8.0) * 6.2832 / 16.0); vec3 up = normalize((vec4(normal,0.0)*viewMatrix).xyz);
         outgoingLight += diffuseColor.rgb * uTun * (0.35 + 0.65*max(up.y,0.0)) * (vec3(1.0,0.62,0.33) * (0.12 + 3.6*pow(r,5.0)) + vec3(0.12,0.3,0.4));
         // Soft fill from the camera side keeps the livery readable against the sun.
-        outgoingLight += diffuseColor.rgb * vec3(0.24,0.25,0.28) * max(dot(normal, normalize(vViewPosition)), 0.0) * vColor.r; }`,
+        float nvw = max(dot(normal, normalize(vViewPosition)), 0.0);
+        outgoingLight += diffuseColor.rgb * vec3(0.11,0.12,0.14) * nvw * vColor.r;
+        outgoingLight += vec3(0.42,0.56,0.80) * pow(1.0 - nvw, 4.0) * 0.42 * vColor.r * (1.0 - 0.8 * uTun); }`,
       fPars: 'uniform sampler2D tLiv; uniform float uTun; uniform float uS; uniform float uHeat; varying vec2 vLuv;',
       vPars: 'varying vec2 vLuv;', vMain: 'vLuv = vec2(uv.x, 1.0 - uv.y);',
     };
@@ -86,7 +88,7 @@ export class ShipView {
     const shipUp = { value: new THREE.Vector3(0, 1, 0) };
     this.up = shipUp.value;
     const paint = (key: string, color: string, dec: boolean) => patch(new THREE.MeshPhysicalMaterial({
-      color, vertexColors: true, metalness: 0.12, roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.055, envMapIntensity: 1,
+      color, vertexColors: true, metalness: 0.12, roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.5,
     }), {
       key: 'ship-' + key, blurMask: 0, uniforms: { ...uni, uShipUp: shipUp }, ...lit,
       fPars: lit.fPars + 'uniform vec3 uShipUp;', color: dec ? decal : '',
@@ -129,14 +131,18 @@ export class ShipView {
 
   update(ship: Ship, pose: Pose, track: Track) {
     const f = track.frame(pose.dist, this.f);
-    const hide = ship.wreckT > 0 && ship.wreckT < 1.9;
+    const hide = ship.wreckT > 0 && ship.wreckT < WRECK_TIME - 0.45;
     this.group.visible = !hide && !(ship.invulnT > 0 && Math.floor(ship.invulnT * 14) % 2 === 0);
+    // Hard compression or a deep bank would push the hull through the road, so the model rides up instead.
+    const roll = Math.max(-0.5, Math.min(0.5, pose.roll));
+    const need = 0.14 + 0.42 * Math.cos(roll) + 2.0 * Math.abs(Math.sin(roll)) + 3.0 * Math.abs(Math.sin(pose.pitch));
+    const gap = need - pose.h, h = pose.h + 0.5 * (gap + Math.sqrt(gap * gap + 0.02));
     this.mx.set(
-      f.rx, f.ux, -f.tx, f.px + f.rx * pose.d + f.ux * pose.h,
-      f.ry, f.uy, -f.ty, f.py + f.ry * pose.d + f.uy * pose.h,
-      f.rz, f.uz, -f.tz, f.pz + f.rz * pose.d + f.uz * pose.h,
+      f.rx, f.ux, -f.tx, f.px + f.rx * pose.d + f.ux * h,
+      f.ry, f.uy, -f.ty, f.py + f.ry * pose.d + f.uy * h,
+      f.rz, f.uz, -f.tz, f.pz + f.rz * pose.d + f.uz * h,
       0, 0, 0, 1);
-    this.e.set(pose.pitch, -pose.psi * 1.15, pose.roll);
+    this.e.set(pose.pitch, -pose.psi * 1.15, roll);
     this.local.makeRotationFromEuler(this.e);
     this.world.multiplyMatrices(this.mx, this.local);
     this.world.multiply(LIFT);

@@ -141,8 +141,8 @@ const ROAD_ENV = /* glsl */ `
 `;
 const ROAD_FINAL = /* glsl */ `
   outgoingLight += gWallCol;
-  { float tn = vTrk.w; float rib = 0.5 + 0.5*cos((s - 8.0) * 6.2832 / 16.0);
-    outgoingLight += diffuseColor.rgb * tn * (vec3(1.0,0.58,0.28) * (0.10 + 4.2*pow(rib,7.0)) + vec3(0.10,0.26,0.36));
+  { float tn = vTrk.w; float q = (fract((s - 8.0) / 16.0 + 0.5) - 0.5) * 16.0; float rib = 1.0 / (1.0 + q * q * 0.16);
+    outgoingLight += diffuseColor.rgb * tn * (vec3(1.0,0.58,0.28) * (0.08 + 3.6*rib*rib) + vec3(0.10,0.26,0.36));
     outgoingLight += gStud;
     float ex = hw - ad; outgoingLight += diffuseColor.rgb * (vec3(1.0,0.22,0.06) * 1.6 / (1.0 + ex*ex*0.8) + vec3(0.30,0.8,1.0) * 2.2 / (1.0 + ex*ex*3.0)); }
 `;
@@ -276,7 +276,7 @@ export function buildTrack(track: Track, kit: Map<string, Piece>, layer: number)
     float cell = smoothstep(0.42, 0.36, max(q.x, q.y));
     float flow = 0.5 + 0.5 * sin(s * 0.10 - uTime * 16.0 + x * 2.0);
     float border = smoothstep(0.90, 0.95, x) * smoothstep(1.0, 0.98, x);
-    vec3 c = vec3(0.10, 0.95, 0.72) * (cell * (0.18 + 0.9 * flow * flow) + border * 2.6 + 0.05) * ends;
+    vec3 c = vec3(0.10, 0.95, 0.72) * (cell * (0.05 + 0.5 * flow * flow) + border * 2.0 + 0.015) * ends;
     gl_FragColor = vec4(c, 1.0);`);
   for (const p of track.pads)
     add(ribbon(track, p.s - p.len / 2, p.s + p.len / 2, () => p.d - p.half, () => p.d + p.half, 0.035, 2, 2), padMat, false, false, false).renderOrder = 10;

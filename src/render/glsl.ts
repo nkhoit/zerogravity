@@ -30,8 +30,8 @@ vec3 zgHaze(vec3 col, vec3 wp){
   float col0 = exp(-max(cameraPosition.y, 0.0) * k);
   float path = abs(vy) > 1e-5 ? (1.0 - exp(-clamp(d * vy, -20.0, 20.0))) / vy : d;
   // Clear air close by, then distance stacks up so far towers step back behind near ones.
-  float far = max(d - 500.0, 0.0);
-  float od = 0.00026 * col0 * path + 0.00016 * far / (1.0 + far * 0.00012);
+  float far = max(d - 380.0, 0.0);
+  float od = 0.00034 * col0 * path + 0.00024 * far / (1.0 + far * 0.00014);
   float T = exp(-od);
   vec3 dir = normalize(vec3(v.x, max(v.y * 0.5, 0.035), v.z));
   vec3 haze = textureLod(uSky, dir, 5.0).rgb;

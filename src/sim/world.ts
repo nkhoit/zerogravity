@@ -35,6 +35,8 @@ export interface WorldOptions {
 }
 
 export const COUNTDOWN = 3.6;
+/** The last beep sounds one second before GO; anything from there on counts as a good launch. */
+const LAUNCH_WINDOW = -1.06;
 /** Tuned with tools/humanrace.ts so on/off keys and human reaction times stay on the road. */
 const PLAYER_ASSIST = 0.6;
 const PLAYER_SETTLE = 2.5;
@@ -59,6 +61,8 @@ export class World {
   /** Called after every fixed step, for anything that must not depend on frame rate. */
   onTick: ((dt: number) => void) | null = null;
   private acc = 0;
+  /** Fixed steps taken so far. */
+  ticks = 0;
   private throttleAt = -99;
   private wasThrottle = false;
   private readonly cooldown: Pilot;
@@ -110,6 +114,7 @@ export class World {
 
   tick() {
     const dt = TICK;
+    this.ticks++;
     if (this.phase === 'grid') { for (const s of this.ships) s.savePose(); return; }
     this.time += dt;
     const throttleOn = this.input.throttle > 0.5;
@@ -119,9 +124,9 @@ export class World {
       for (const s of this.ships) s.savePose();
       if (this.time < 0) return;
       this.phase = 'racing';
-      if (throttleOn && this.throttleAt > -0.75 && !this.autopilot) {
-        this.player.dashT = 0.4;
-        this.player.u = 26;
+      if (throttleOn && this.throttleAt > LAUNCH_WINDOW && !this.autopilot) {
+        this.player.dashT = 0.16;
+        this.player.u = 20;
         this.events.push({ type: 'launch', ship: 0, value: 1 });
       }
     }
@@ -142,16 +147,16 @@ export class World {
       ship.step(inp, this.track, dt, this.events);
     }
     for (let i = 0; i < this.ships.length; i++)
-      for (let j = i + 1; j < this.ships.length; j++) collideShips(this.ships[i], this.ships[j], this.track, this.events);
+      for (let j = i + 1; j < this.ships.length; j++) collideShips(this.ships[i], this.ships[j], this.track, this.events, this.time);
     this.score();
   }
 
   /** Keeps the field in touch: small, capped, and never enough to hand anyone the race. */
   private rubberBand(ship: Ship) {
     const gap = this.player.dist - ship.dist;
-    const lead = clamp(gap / 600, -1, 1);
+    const lead = clamp(gap / 340, -1, 1);
     const e = this.entrants[ship.index];
-    ship.pace = e.pace * PACE[this.difficulty] * (1 + (lead > 0 ? lead * 0.06 : lead * 0.1));
+    ship.pace = e.pace * PACE[this.difficulty] * (1 + (lead > 0 ? lead * 0.08 : lead * 0.1));
   }
 
   private draft(ship: Ship, dt: number) {

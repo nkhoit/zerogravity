@@ -24,6 +24,8 @@ export class Input {
   onGesture: () => void = () => {};
   padActive = false;
   private readonly down = new Set<string>();
+  /** Pressed since the simulation last looked, so a tap shorter than a frame still counts. */
+  private readonly tapped = new Set<string>();
   private readonly keys = { ...KEYS0 };
   private padPrev: boolean[] = [];
 
@@ -33,20 +35,26 @@ export class Input {
       // Menus are driven through onAction, so native activation would fire twice.
       if (e.code in HELD || e.code in PRESS) e.preventDefault();
       this.onGesture();
-      if (e.repeat) return;
+      // Key repeat also restores keys that were still held when the window lost focus.
       this.down.add(e.code);
+      if (e.repeat) return;
+      this.tapped.add(e.code);
       this.padActive = false;
       const a = PRESS[e.code];
       if (a) this.onAction(a);
     });
     window.addEventListener('keyup', (e) => this.down.delete(e.code));
     window.addEventListener('pointerdown', () => this.onGesture());
-    window.addEventListener('blur', () => this.down.clear());
+    window.addEventListener('blur', () => { this.down.clear(); this.tapped.clear(); });
   }
+
+  /** Call once a physics step has used the current state. */
+  consumed() { this.tapped.clear(); }
 
   poll(): ShipInput {
     const k = Object.assign(this.keys, KEYS0);
     for (const c of this.down) { const h = HELD[c]; if (h) k[h] = true; }
+    for (const c of this.tapped) { const h = HELD[c]; if (h) k[h] = true; }
     const s = this.state;
     s.steer = (k.right ? 1 : 0) - (k.left ? 1 : 0);
     s.throttle = k.gas ? 1 : 0;

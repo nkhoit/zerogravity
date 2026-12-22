@@ -32,9 +32,9 @@ export function structMaterial(bent: boolean): THREE.MeshStandardMaterial {
     color: STRUCT_COLOR,
     surface: STRUCT_SURF,
     env: bent ? 'float zo = 1.0 - 0.86 * vTrk.w; radiance *= zo; irradiance *= zo;' : undefined,
-    final: bent ? `{ float r = 0.5 + 0.5 * cos((vTrk.y - 8.0) * 6.2832 / 16.0);
+    final: bent ? `{ float q = (fract((vTrk.y - 8.0) / 16.0 + 0.5) - 0.5) * 16.0; float r = 1.0 / (1.0 + q * q * 0.42);
       outgoingLight *= 1.0 - 0.35 * vTrk.w;
-      outgoingLight += diffuseColor.rgb * vTrk.w * (vec3(1.0,0.56,0.26) * (0.03 + 1.9 * pow(r, 7.0)) + vec3(0.03,0.085,0.12)) * vColor.r; }` : undefined,
+      outgoingLight += diffuseColor.rgb * vTrk.w * (vec3(1.0,0.56,0.26) * (0.02 + 2.1 * r) + vec3(0.055,0.125,0.165)) * vColor.r; }` : undefined,
   });
 }
 

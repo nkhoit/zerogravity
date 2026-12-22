@@ -46,6 +46,7 @@ const BOOST_TIME = 1.25;
 const DASH_TIME = 0.95;
 const MAGNET = 82;
 export const AIR_YAW = 0.74;
+export const WRECK_TIME = 1.6;
 /** Barrier field: a soft push that starts this far from the wall. */
 const CUSHION = 3;
 
@@ -98,6 +99,8 @@ export class Ship {
   bestLap = Infinity;
   topSpeedSeen = 0;
   hits = 0;
+  /** Time of the last knock against each ship, by index. */
+  readonly contact: number[] = [];
   prev: Pose = { dist: 0, d: 0, h: HOVER, psi: 0, roll: 0, pitch: 0 };
   private boostLatch = false;
   private padLatch = -1;
@@ -136,7 +139,7 @@ export class Ship {
     this.savePose();
     if (this.wreckT > 0) {
       this.wreckT -= dt;
-      this.u *= Math.exp(-2.5 * dt); this.w *= Math.exp(-4 * dt);
+      this.u *= Math.exp(-1.1 * dt); this.w *= Math.exp(-4 * dt);
       this.dist += this.u * dt;
       this.boostLevel += (0 - this.boostLevel) * damp(6, dt);
       if (this.wreckT <= 0) this.respawn(track, events);
@@ -311,7 +314,7 @@ export class Ship {
     this.energy -= amount / this.spec.toughness;
     if (this.energy <= 0) {
       this.energy = 0;
-      this.wreckT = 2.1;
+      this.wreckT = WRECK_TIME;
       this.boostT = this.dashT = 0;
       events.push({ type: 'wrecked', ship: this.index, value: 1 });
     }
@@ -330,7 +333,11 @@ export class Ship {
 }
 
 const HL = 6.6, HW = 3.7;
-export function collideShips(a: Ship, b: Ship, track: Track, events: SimEvent[]) {
+/** One knock counts once, however many ticks the hulls stay in contact. */
+const CONTACT_COOLDOWN = 0.3;
+/** Jostling off the grid is free. */
+const FREE_CONTACT = 2;
+export function collideShips(a: Ship, b: Ship, track: Track, events: SimEvent[], time: number) {
   if (a.wreckT > 0 || b.wreckT > 0) return;
   const ds = loopDelta(a.dist, b.dist, track.length);
   if (Math.abs(ds) > HL) return;
@@ -354,8 +361,9 @@ export function collideShips(a: Ship, b: Ship, track: Track, events: SimEvent[])
     a.u += (j * gx) / ma; a.w += (j * gy) / ma;
     b.u -= (j * gx) / mb; b.w -= (j * gy) / mb;
     const hit = clamp(-rel / 40, 0, 1);
-    if (hit > 0.08) {
-      a.damage(hit * 7, events); b.damage(hit * 7, events);
+    if (hit > 0.08 && time - (a.contact[b.index] ?? -9) > CONTACT_COOLDOWN) {
+      a.contact[b.index] = time;
+      if (time > FREE_CONTACT) { a.damage(hit * 7, events); b.damage(hit * 7, events); }
       events.push({ type: 'shipHit', ship: a.index, other: b.index, value: hit });
     }
   }
