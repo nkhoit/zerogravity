@@ -35,7 +35,7 @@ jobs:
           xcodebuild build-for-testing -quiet -project tools/ios/Zerogravity.xcodeproj -scheme Safari -destination "id=$UDID" -derivedDataPath dd
           wait $GAME || { cat build.log; exit 1; }
       - name: Play
-        timeout-minutes: 7
+        timeout-minutes: 8
         run: |
           node tools/ios/server.mjs ios-out > server.log 2>&1 &
           xcrun simctl bootstatus "$UDID" -b > /dev/null

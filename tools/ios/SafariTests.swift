@@ -111,14 +111,11 @@ enum Wire {
         for p in ["boost", "airL", "airR", "brake"] { center(".pad .\(p)")?.press(forDuration: 0.3) }
         wait(0.3); check("every button answers", js("Object.keys(__pads).sort().join()") == "airL,airR,boost,brake", js("Object.keys(__pads).join()"))
         if let c = js("(() => { const b = document.querySelector('.pad .boost').getBoundingClientRect(); return `${b.left + b.width / 2},${b.top + b.height / 2}`; })()").split(separator: ",").compactMap({ Double($0) }) as [Double]?, c.count == 2 {
-            let p = { (x: Double, y: Double) in CGPoint(x: x + self.origin.dx, y: y + self.origin.dy) }
-            // Device landscape left is interface landscape right, which is 3.
-            for orientation in [3, 4, 1] {
-                js("window.__touches = []; window.__both = false; window.__after = null; clearInterval(window.__watch); window.__watch = setInterval(() => { const t = __zg.game.input.touch; if (t.held.boost && Math.abs(t.steer) > 0.5) __both = true; else if (__both && window.__after === null) __after = t.steer; }, 8); 0")
-                let sent = twoFingers(p(150, 250), p(196, 250), p(c[0], c[1]), orientation); wait(0.5)
-                log("two fingers, orientation \(orientation): \(sent), most at once \(js("String(Math.max(0, ...__touches.map((t) => t.n)))")), first at \(js("String(__touches[0]?.at)"))")
-                if js("String(__both)") == "true" { break }
-            }
+            // Synthesised touches use portrait coordinates whichever way the phone is held.
+            let tall = safari.frame.height, p = { (x: Double, y: Double) in CGPoint(x: tall - (y + self.origin.dy), y: x + self.origin.dx) }
+            js("window.__touches = []; window.__both = false; window.__after = null; setInterval(() => { const t = __zg.game.input.touch; if (t.held.boost && Math.abs(t.steer) > 0.5) __both = true; else if (__both && window.__after === null) __after = t.steer; }, 8); 0")
+            let sent = twoFingers(p(150, 250), p(196, 250), p(c[0], c[1]), 1); wait(0.5)
+            log("two fingers: \(sent), most at once \(js("String(Math.max(0, ...__touches.map((t) => t.n)))")), first at \(js("String(__touches[0]?.at)"))")
         }
         check("boost works while steering", js("String(__both)") == "true")
         check("lifting one finger keeps the other steering", (Double(js("String(Math.abs(__after ?? 0))")) ?? 0) > 0.5, js("String(__after)"))
@@ -153,5 +150,33 @@ enum Wire {
         tap("[data-a=restart]"); check("race again", until("__zg.game.state !== 'results'", 10))
         log("end " + js(state) + " glError " + js("String(__zg.stage.renderer.getContext().getError())"))
         check("the page never reloaded", js("String(window.__loads)") == "1", js("String(window.__loads)"))
+        homeScreen()
+    }
+
+    /// Full screen on an iPhone means the home screen, where there are no browser bars. Reported, not asserted: the share sheet changes a lot.
+    func homeScreen() {
+        XCUIDevice.shared.orientation = .landscapeLeft; wait(2)
+        let any = { (label: String) in self.safari.descendants(matching: .any).matching(NSPredicate(format: "label == %@ AND isEnabled == true", label)).firstMatch }
+        safari.buttons.matching(NSPredicate(format: "identifier == 'ShareButton' OR label == 'Share'")).firstMatch.tap(); wait(2); shot("20-share")
+        let sheet = safari.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)), up = safari.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
+        for i in 0..<6 where !any("Add to Home Screen").isHittable {
+            if i == 2, any("View More").isHittable { any("View More").tap() } else { sheet.press(forDuration: 0.05, thenDragTo: up) }
+            wait(1)
+        }
+        shot("21-share-scrolled")
+        guard any("Add to Home Screen").isHittable else { log("home screen: no such entry in the share sheet"); return }
+        any("Add to Home Screen").tap(); wait(2); shot("22-add")
+        guard any("Add").waitForExistence(timeout: 5) else { log("home screen: no Add button"); return }
+        any("Add").tap(); wait(2)
+        XCUIDevice.shared.orientation = .portrait
+        XCUIDevice.shared.press(.home); wait(2)
+        let icon = XCUIApplication(bundleIdentifier: "com.apple.springboard").icons["Zerogravity"].firstMatch
+        guard icon.waitForExistence(timeout: 5) else { shot("23-no-icon"); log("home screen: no icon"); return }
+        icon.tap(); wait(1); XCUIDevice.shared.orientation = .landscapeLeft
+        log("home screen game boots: \(until("!!window.__zg", 90))"); wait(2)
+        let screen = XCUIApplication(bundleIdentifier: "com.apple.springboard").coordinate(withNormalizedOffset: .zero)
+        screen.withOffset(CGVector(dx: 520, dy: 200)).tap(); wait(1.5); shot("24-home-screen-title")
+        js("__zg.settings.best = 1; __zg.game.toRace(true); 0"); _ = until("__zg.game.world.time > 2", 40); shot("25-home-screen-race")
+        log("home screen " + js(state) + " " + js("JSON.stringify((() => { const i = document.createElement('i'); i.style.cssText = 'position:fixed;padding:var(--st) var(--sr) var(--sb) var(--sl)'; document.body.append(i); const c = getComputedStyle(i); const o = { standalone: navigator.standalone, safe: [c.paddingTop, c.paddingRight, c.paddingBottom, c.paddingLeft], view: [document.getElementById('view').clientWidth, document.getElementById('view').clientHeight], screen: [screen.width, screen.height] }; i.remove(); return o; })())"))
     }
 }
