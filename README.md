@@ -18,6 +18,22 @@ Then open [localhost:4173](http://localhost:4173/) in Chrome or Edge.
 
 The build in `dist/` is plain static files with relative paths, so it can be hosted anywhere, including in a subfolder. It has to be served over HTTP; opening `index.html` from disk will not work.
 
+## On a phone
+
+Works in Safari on iPhone and iPad and in Chrome on Android, held sideways. For full screen on an iPhone, use Share, then Add to Home Screen.
+
+| Thumb | What it does |
+|---|---|
+| Left, anywhere on the left half | Slide to steer. About a centimetre is full lock. |
+| Right, big button | Boost, one per tap |
+| Right, two curved arrows | Air brakes, for tight corners |
+| Right, down arrows | Brake |
+| Top right | Pause, with settings, race music and camera |
+
+The ship accelerates by itself. Tap Boost when the countdown shows 1 for a flying start. A keyboard or gamepad connected to an iPad works as on a desktop, and the buttons on screen step aside.
+
+To see the frame rate, resolution and GPU, add `?stats` to the address or switch on Show frame rate in the settings.
+
 ## Deployment
 
 Pushes to `main` run [GitHub Actions](.github/workflows/deploy.yml) on Node 24. The workflow runs the simulation tests and checks the production build in Chrome through the first acceleration, then publishes only `dist/` to [Azure Static Web Apps](https://black-forest-010ffa81e.3.azurestaticapps.net/). It verifies the live entry page and revision. The title screen shows the short commit; `/build.txt` serves the full SHA.
@@ -52,7 +68,7 @@ Things worth knowing:
 
 The game asks for the fast GPU, but on Windows the browser has the last word. The settings screen shows which one is in use. If it is the integrated one, open Windows Settings, then System, Display, Graphics, add your browser and choose High performance.
 
-Graphics has four presets, picked automatically from the GPU. Adaptive resolution lowers the internal resolution when frames run long.
+Graphics has four presets, picked automatically from the GPU. Phones and tablets have a fifth of their own, used by Auto. Adaptive resolution lowers the internal resolution when frames run long.
 
 ## Development
 
@@ -60,6 +76,7 @@ Graphics has four presets, picked automatically from the GPU. Adaptive resolutio
 npm run dev      # dev server on port 5173
 npm test         # physics, race and handling tests
 npm run art      # rebuild public/models with Blender (5.1 used)
+npm run art -- phone         # only repack the smaller phone models, no Blender needed
 python art/audio/master.py   # rebuild public/audio from raw takes, see below
 ```
 
@@ -69,6 +86,7 @@ python art/audio/master.py   # rebuild public/audio from raw takes, see below
 | `src/render` | Three.js renderer: sky, road, scenery, ships, effects, post-processing, cameras |
 | `src/audio` | Mixes the recorded engine layers, effects and music to follow the race |
 | `src/ui` | Menus and HUD |
+| `src/touch.ts`, `src/device.ts` | On-screen controls, and what counts as a phone |
 | `art/blender` | Scripts that build the models |
 | `art/audio` | Prompts, generator and mastering script for the sounds and music |
 | `tools` | Test drivers, listed below |
@@ -82,12 +100,16 @@ node tools/capture.mjs out all            # screenshots around the lap
 node tools/capture.mjs out seq:loop:0.1:12:12   # a frame sequence
 node tools/perf.mjs --q=high              # GPU and CPU time at 1440p and 4K
 node tools/keyrace.mjs                    # a full race through real key presses
-node tools/humanrace.ts standard lance    # simulated human players, in Node
+node tools/humanrace.ts standard lance    # simulated human players, in Node; add `touch` for two thumbs
+node tools/touch.mjs shots out            # every screen at phone and tablet sizes
+node tools/touch.mjs race                 # a full race through real multi-touch events
 node tools/simrace.ts standard            # bot races, in Node
 node tools/flowtest.mjs                   # menus, race flow and audio, against npm run serve
 node tools/audiocheck.mjs out files,sweep,race:rock   # loop seams, and WAVs of what the game really plays
 node tools/clip.mjs clip.mp4 --wav=out/race_rock_all.wav   # a gameplay video with that sound
 ```
+
+`.github/workflows/ios-safari.yml` plays the game in real Mobile Safari in the iOS Simulator, using the UI test in `tools/ios`. It only runs when started by hand, because macOS minutes are expensive. The screenshots and log are attached to the run. Simulator speed says nothing about a real phone.
 
 ### Audio
 

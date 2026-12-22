@@ -48,12 +48,14 @@ enum Wire {
         return p.count == 2 ? at(p[0], p[1]) : nil
     }
     func tap(_ selector: String) { if let c = center(selector) { c.tap() } else { check("find \(selector)", false) } }
-    /// Safari may greet a new user with a tip that swallows the first tap, so this tries until the page feels one.
+    /// Safari greets a new user with a tip in the lower right that swallows taps until one lands outside it.
     func calibrate() -> Bool {
+        let close = safari.buttons["Close"].firstMatch
+        if close.exists && close.isHittable { close.tap(); wait(0.6) }
         for _ in 1...4 {
             origin = .zero
             js("window.__touches = []; 0")
-            let want = CGPoint(x: safari.frame.width * 0.6, y: safari.frame.height * 0.45)
+            let want = CGPoint(x: safari.frame.width * 0.4, y: safari.frame.height * 0.62)
             at(want.x, want.y).tap(); wait(0.8)
             let got = js("(() => { const t = window.__touches.find((t) => t.type === 'touchstart'); return t ? t.at : ''; })()").split(separator: ",").compactMap { Double($0) }
             guard got.count == 2 else { continue }
@@ -79,7 +81,7 @@ enum Wire {
         shot("02-title")
         log("facts " + js("JSON.stringify((() => { const gl = __zg.stage.renderer.getContext(), s = getComputedStyle(document.documentElement), i = document.createElement('i'); i.style.cssText = 'position:fixed;padding:var(--st) var(--sr) var(--sb) var(--sl)'; document.body.append(i); const c = getComputedStyle(i), safe = [c.paddingTop, c.paddingRight, c.paddingBottom, c.paddingLeft]; i.remove(); return { ua: navigator.userAgent, webgl: gl.getParameter(gl.VERSION), gpu: __zg.stage.gpu, preset: __zg.quality, target: [__zg.stage.post.hdr.width, __zg.stage.post.hdr.height], glError: gl.getError(), history: history.length, size: [innerWidth, innerHeight], view: [document.getElementById('view').clientWidth, document.getElementById('view').clientHeight], dpr: devicePixelRatio, safe, coarse: matchMedia('(pointer: coarse)').matches, session: navigator.audioSession?.type, secure: isSecureContext }; })())"))
         log("before touching " + js(state))
-        guard calibrate() else { check("the page feels a tap", false); return }
+        guard calibrate() else { shot("no-tap"); check("the page feels a tap", false); return }
         wait(1.2)
         log("after one tap " + js(state))
         check("one tap starts the sound", until("__zg.game.audio.status === 'running'", 15), js("__zg.game.audio.status"))
