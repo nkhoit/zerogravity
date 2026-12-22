@@ -48,14 +48,20 @@ enum Wire {
         return p.count == 2 ? at(p[0], p[1]) : nil
     }
     func tap(_ selector: String) { if let c = center(selector) { c.tap() } else { check("find \(selector)", false) } }
-    func calibrate() {
-        origin = .zero
-        js("window.__touches = []; 0")
-        let want = CGPoint(x: safari.frame.width * 0.6, y: safari.frame.height * 0.45)
-        at(want.x, want.y).tap(); wait(0.4)
-        let got = js("(() => { const t = window.__touches.find((t) => t.type === 'touchstart'); return t ? t.at : ''; })()").split(separator: ",").compactMap { Double($0) }
-        if got.count == 2 { origin = CGVector(dx: want.x - got[0], dy: want.y - got[1]) }
-        log("page origin on screen \(origin.dx), \(origin.dy); screen \(safari.frame.size)")
+    /// Safari may greet a new user with a tip that swallows the first tap, so this tries until the page feels one.
+    func calibrate() -> Bool {
+        for _ in 1...4 {
+            origin = .zero
+            js("window.__touches = []; 0")
+            let want = CGPoint(x: safari.frame.width * 0.6, y: safari.frame.height * 0.45)
+            at(want.x, want.y).tap(); wait(0.8)
+            let got = js("(() => { const t = window.__touches.find((t) => t.type === 'touchstart'); return t ? t.at : ''; })()").split(separator: ",").compactMap { Double($0) }
+            guard got.count == 2 else { continue }
+            origin = CGVector(dx: want.x - got[0], dy: want.y - got[1])
+            log("page origin on screen \(origin.dx), \(origin.dy); screen \(safari.frame.size)")
+            return true
+        }
+        return false
     }
     let state = "JSON.stringify((() => { const g = __zg.game, a = g.audio; return { state: g.state, paused: g.paused, time: +g.world.time.toFixed(2), kmh: Math.round(g.world.player.speed * 6.1), sound: a.status, clock: +(a.mix?.ctx.currentTime ?? 0).toFixed(2), music: a.voice?.name, mode: g.input.mode, size: [innerWidth, innerHeight], scale: visualViewport.scale, scroll: [scrollX, scrollY] }; })())"
 
@@ -73,7 +79,8 @@ enum Wire {
         shot("02-title")
         log("facts " + js("JSON.stringify((() => { const gl = __zg.stage.renderer.getContext(), s = getComputedStyle(document.documentElement), i = document.createElement('i'); i.style.cssText = 'position:fixed;padding:var(--st) var(--sr) var(--sb) var(--sl)'; document.body.append(i); const c = getComputedStyle(i), safe = [c.paddingTop, c.paddingRight, c.paddingBottom, c.paddingLeft]; i.remove(); return { ua: navigator.userAgent, webgl: gl.getParameter(gl.VERSION), gpu: __zg.stage.gpu, preset: __zg.quality, target: [__zg.stage.post.hdr.width, __zg.stage.post.hdr.height], glError: gl.getError(), history: history.length, size: [innerWidth, innerHeight], view: [document.getElementById('view').clientWidth, document.getElementById('view').clientHeight], dpr: devicePixelRatio, safe, coarse: matchMedia('(pointer: coarse)').matches, session: navigator.audioSession?.type, secure: isSecureContext }; })())"))
         log("before touching " + js(state))
-        calibrate(); wait(1.2)
+        guard calibrate() else { check("the page feels a tap", false); return }
+        wait(1.2)
         log("after one tap " + js(state))
         check("one tap starts the sound", until("__zg.game.audio.status === 'running'", 15), js("__zg.game.audio.status"))
         let c0 = Double(js("String(__zg.game.audio.mix.ctx.currentTime)")) ?? 0; wait(1)
@@ -130,7 +137,7 @@ enum Wire {
 
         // Close to the flag, so the finish and the results are seen in Safari too.
         js("(() => { const w = __zg.game.world, L = __zg.track.length; for (const s of w.ships) { s.dist += L * 3 - 600; s.lap = 3; s.lapStart = 0; s.lapTimes.push(40, 40); s.savePose(); } __zg.stage.rig.snap(w.player); return 0; })()")
-        check("results appear", until("__zg.game.state === 'results'", 90)); wait(2); shot("14-results")
+        check("results appear", until("__zg.game.state === 'results'", 60)); wait(2); shot("14-results")
         tap("[data-a=restart]"); check("race again", until("__zg.game.state !== 'results'", 10))
         log("end " + js(state) + " glError " + js("String(__zg.stage.renderer.getContext().getError())"))
         check("the page never reloaded", js("String(window.__loads)") == "1", js("String(window.__loads)"))

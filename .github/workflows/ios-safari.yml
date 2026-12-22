@@ -16,7 +16,7 @@ concurrency:
 jobs:
   safari:
     runs-on: macos-26
-    timeout-minutes: 14
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -35,15 +35,12 @@ jobs:
           xcodebuild build-for-testing -quiet -project tools/ios/Zerogravity.xcodeproj -scheme Safari -destination "id=$UDID" -derivedDataPath dd
           wait $GAME || { cat build.log; exit 1; }
       - name: Play
-        timeout-minutes: 9
+        timeout-minutes: 7
         run: |
           node tools/ios/server.mjs ios-out > server.log 2>&1 &
           xcrun simctl bootstatus "$UDID" -b > /dev/null
-          xcrun simctl io "$UDID" recordVideo --codec=h264 --force ios-out/session.mp4 > /dev/null 2>&1 &
-          VIDEO=$!
           CODE=0
           xcodebuild test-without-building -quiet -project tools/ios/Zerogravity.xcodeproj -scheme Safari -destination "id=$UDID" -derivedDataPath dd || CODE=$?
-          kill -INT $VIDEO; wait $VIDEO || true
           cat ios-out/log.txt
           exit $CODE
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
