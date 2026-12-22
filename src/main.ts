@@ -6,6 +6,7 @@ import '@fontsource/barlow-condensed/800-italic.css';
 import '@fontsource/barlow-condensed/900-italic.css';
 import './ui/style.css';
 import { GameAudio } from './audio/audio.ts';
+import { IOS, MOBILE, STANDALONE } from './device.ts';
 import { Game } from './game.ts';
 import type { QualityName } from './render/post.ts';
 import { gpuName, Stage } from './render/stage.ts';
@@ -13,16 +14,26 @@ import { guessQuality, loadSettings, saveSettings } from './settings.ts';
 import { Track } from './sim/track.ts';
 import { Ui } from './ui/ui.ts';
 
+/** Android can hide its bars and hold landscape. iPhones offer neither to a web page; there it takes the home screen. */
+function goFullScreen() {
+  const el = document.documentElement;
+  if (!MOBILE || IOS || STANDALONE || document.fullscreenElement || !el.requestFullscreen) return;
+  const lock = () => (screen.orientation as unknown as { lock?(o: string): Promise<void> }).lock?.('landscape');
+  el.requestFullscreen({ navigationUI: 'hide' }).then(lock).catch(() => undefined);
+}
+
 async function boot() {
+  document.documentElement.classList.toggle('mobile', MOBILE);
   const params = new URLSearchParams(location.search);
   const settings = loadSettings();
   const track = new Track();
   let game: Game;
   const audio = new GameAudio();
   const ui = new Ui(track, {
-    race: () => game.toRace(), garage: () => game.toGarage(), settings: () => game.openSettings(), title: () => game.toTitle(),
+    race: () => { goFullScreen(); game.toRace(); }, garage: () => game.toGarage(), settings: () => game.openSettings(), title: () => game.toTitle(),
     resume: () => game.resume(), restart: () => game.toRace(true),
     hull: () => game.changeHull(),
+    view: () => ({ chase: 'close', far: 'far', nose: 'nose' })[game.stage.rig.view], nextView: () => game.nextView(),
     changed: (s, k) => { saveSettings(s); if (k === 'quality') location.reload(); else game.changed(k); },
     tick: (k) => audio.play(k === 'move' ? 'uiMove' : k === 'select' ? 'uiSelect' : 'uiBack'),
   });
@@ -41,7 +52,12 @@ async function boot() {
   const done = await stage.warm();
   game.frame(1 / 60);
   done();
-  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); game.pause(); });
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    game.pause();
+    // Phones take the context away when memory runs short, and may never hand it back.
+    setTimeout(() => ui.lost(), 1500);
+  });
   // Baked sky and lighting die with the context, and a clean start is quicker than rebuilding them.
   canvas.addEventListener('webglcontextrestored', () => location.reload());
   ui.progress(1, 'Ready');

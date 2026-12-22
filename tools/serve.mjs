@@ -8,7 +8,7 @@ const root = resolve(fileURLToPath(new URL('../dist', import.meta.url)));
 const port = Number(process.argv[2] ?? 4173);
 const types = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml',
-  '.glb': 'model/gltf-binary', '.woff2': 'font/woff2', '.woff': 'font/woff', '.png': 'image/png', '.json': 'application/json', '.mp3': 'audio/mpeg',
+  '.glb': 'model/gltf-binary', '.woff2': 'font/woff2', '.woff': 'font/woff', '.png': 'image/png', '.json': 'application/json', '.mp3': 'audio/mpeg', '.webmanifest': 'application/manifest+json',
 };
 if (!existsSync(join(root, 'index.html'))) {
   console.error('No build found. Run "npm run build" first.');

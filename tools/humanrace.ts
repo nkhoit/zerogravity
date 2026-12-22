@@ -6,12 +6,14 @@ import { Human } from './human.ts';
 const track = new Track();
 const diffs = (process.argv[2] ?? 'standard').split(',') as Difficulty[];
 const hulls = (process.argv[3] ?? 'lance').split(',') as Hull[];
+// `node tools/humanrace.ts standard lance touch` drives with two thumbs instead of keys.
+const thumbs = process.argv[4] === 'touch';
 for (const difficulty of diffs) for (const hull of hulls) for (const [name, delay, skill, strips] of [['sharp', 0.12, 1, false], ['average', 0.18, 0.7, false], ['clumsy', 0.24, 0.3, false], ['avg+strip', 0.18, 0.7, true], ['sharp+strip', 0.12, 1, true]] as const) {
   let pos = 0, hits = 0, wrecks = 0, time = 0, n = 0; const laps: number[] = []; const where: Record<string, number> = {};
   let dSteer = 0, frames = 0, alone = 0, gapSum = 0; const p2: number[] = [0, 0, 0, 0];
   for (let seed = 1; seed <= 6; seed++) {
     const w = new World(track, { difficulty, hull, seed, autopilot: { skill: 1, aggression: 1, bias: 0 } });
-    (w as unknown as { autopilot: unknown }).autopilot = new Human(delay, skill, makeRng(seed * 77), strips);
+    (w as unknown as { autopilot: unknown }).autopilot = new Human(delay, skill, makeRng(seed * 77), strips, thumbs);
     w.start();
     let last = 0;
     while (!w.player.finished && w.time < 300) {

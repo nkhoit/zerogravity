@@ -5,6 +5,7 @@
   },
   "mimeTypes": {
     ".glb": "model/gltf-binary",
-    ".mp3": "audio/mpeg"
+    ".mp3": "audio/mpeg",
+    ".webmanifest": "application/manifest+json"
   }
 }

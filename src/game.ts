@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GameAudio, RACE_TRACKS } from './audio/audio.ts';
 import type { EngineState, ListenerState, RaceTrack, RivalState } from './audio/audio.ts';
+import { IOS, MOBILE, STANDALONE } from './device.ts';
 import { Input } from './input.ts';
 import type { Action } from './input.ts';
 import { VIEWS } from './render/camera.ts';
@@ -12,10 +13,14 @@ import { clamp } from './sim/math.ts';
 import { makeFrame } from './sim/track.ts';
 import type { Track } from './sim/track.ts';
 import { COUNTDOWN, World } from './sim/world.ts';
+import { Stats } from './ui/stats.ts';
 import { fmt, ord, Ui } from './ui/ui.ts';
 
 type State = 'title' | 'garage' | 'intro' | 'race' | 'results';
 const INTRO = 5.2;
+/** Most pixels worth rendering on a phone or tablet: twice a phone's CSS resolution, a little less on a tablet. */
+const MOBILE_PIXELS = 2.4e6;
+const portrait = MOBILE ? matchMedia('(orientation: portrait)') : null;
 
 export class Game {
   state: State = 'title';
@@ -52,6 +57,11 @@ export class Game {
   private onTime = 0;
   private patience = 10000;
   private trial = false;
+  /** The browser itself is holding 30 fps, as Safari does in Low Power Mode. */
+  private capped = false;
+  private capRuledOut = false;
+  private stats: Stats | null = null;
+  private readonly forceStats = new URLSearchParams(location.search).has('stats');
   private resultsAt = 0;
   private boostHeld = false;
   private bestBefore = 0;
@@ -69,7 +79,15 @@ export class Game {
     this.applySettings();
     this.input.onGesture = () => void this.audio.unlock();
     this.input.onAction = (a) => this.action(a);
+    ui.controls(this.input.touch);
+    this.input.onMode = (m) => ui.setMode(m);
+    ui.setMode(this.input.mode);
+    this.input.touch.onPause = () => this.pause();
+    window.addEventListener('pointerup', (e) => { if (this.state === 'intro' && this.t > 0.4 && e.pointerType === 'touch') this.t = INTRO; });
     window.addEventListener('resize', () => this.resize());
+    // iOS settles its viewport a moment after it reports a rotation.
+    if (MOBILE) new ResizeObserver(() => this.resize()).observe(document.getElementById('ui')!);
+    portrait?.addEventListener('change', (e) => { if (e.matches) this.pause(); });
     window.addEventListener('blur', () => { if (this.state === 'race' && !this.manual && this.world.phase !== 'done') this.pause(); });
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.state === 'race' && !this.manual) this.pause(); });
     this.resize();
@@ -91,11 +109,19 @@ export class Game {
     this.stage.rig.shakeScale = s.shake;
     this.stage.rig.fovOffset = s.fov;
     if (!s.adaptive && this.stage.adaptive !== 1) { this.stage.adaptive = 1; this.resize(); }
+    const stats = s.stats || this.forceStats;
+    if (stats) this.stats ??= new Stats(() => {
+      const { stage: st } = this;
+      return [`${st.post.hdr.width}x${st.post.hdr.height} rendered (${Math.round(st.adaptive * 100)}%)  ${st.qualityName}  ${(st.renderer.info.render.triangles / 1e6).toFixed(1)}M tris`, `${st.gpu}  sound ${this.audio.status}`];
+    });
+    this.stats?.show(stats);
   }
 
   resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    this.stage.setSize(window.innerWidth, window.innerHeight, dpr);
+    const w = window.innerWidth, h = window.innerHeight;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (MOBILE) dpr = Math.min(dpr, Math.sqrt(MOBILE_PIXELS / (w * h)));
+    this.stage.setSize(w, h, dpr);
   }
 
   // --- flow -------------------------------------------------------------------
@@ -106,9 +132,9 @@ export class Game {
     this.fade = 0;
     this.audio.setMusic('menu', 1.2);
     const gpu = this.stage.gpu;
-    this.ui.title(isIntegrated(gpu)
+    this.ui.title(!MOBILE && isIntegrated(gpu)
       ? `<b>Your browser picked the integrated GPU (${gpu}).</b> For full quality, set this browser to High performance in Windows Settings, System, Display, Graphics.`
-      : '<kbd>↑</kbd><kbd>↓</kbd> choose <kbd>Enter</kbd> confirm');
+      : `<span class="k"><kbd>↑</kbd><kbd>↓</kbd> choose <kbd>Enter</kbd> confirm</span>${IOS && !STANDALONE ? '<span class="t">For full screen: Share, then Add to Home Screen.</span>' : ''}`);
   }
 
   toGarage() {
@@ -138,12 +164,14 @@ export class Game {
     this.audio.setMusic('none', 0.3);
     this.audio.setMusicIntensity(0.25);
     this.state = 'intro'; this.t = skipIntro ? INTRO : 0;
+    if (!skipIntro) this.ui.brief();
   }
 
   pause() {
     if (this.paused || this.state !== 'race') return;
     this.paused = true;
     this.audio.setPaused(true);
+    this.ui.showControls(false);
     this.ui.settings(this.settings, true, this.stage.gpu, () => this.resume());
   }
   resume() {
@@ -164,7 +192,7 @@ export class Game {
       if (a === 'pause') { if (this.paused) this.ui.closeOverlay(); else if (this.state === 'race') this.pause(); else this.t = INTRO; return; }
       if (this.paused) { if (a === 'restart') this.toRace(true); else if (a !== 'view' && a !== 'track') this.ui.nav(a); return; }
       if (a === 'track') this.nextTrack();
-      if (a === 'view') this.stage.rig.view = VIEWS[(VIEWS.indexOf(this.stage.rig.view) + 1) % VIEWS.length];
+      if (a === 'view') this.nextView();
       if (a === 'ok' && this.state === 'intro') this.t = INTRO;
       return;
     }
@@ -186,6 +214,8 @@ export class Game {
     if (key === 'raceTrack' && this.state !== 'race') this.audio.setMusic('race', 0.4);
   }
 
+  nextView() { const r = this.stage.rig; r.view = VIEWS[(VIEWS.indexOf(r.view) + 1) % VIEWS.length]; }
+
   private nextTrack() {
     const all = Object.keys(RACE_TRACKS) as RaceTrack[], s = this.settings;
     s.raceTrack = all[(all.indexOf(s.raceTrack) + 1) % all.length];
@@ -200,7 +230,11 @@ export class Game {
     if (this.manual) { this.last = now; return; }
     const dt = clamp((now - this.last) / 1000, 0, 0.1);
     this.last = now;
-    if (dt > 0) { this.adapt(dt * 1000); this.frame(dt); }
+    if (dt <= 0) return;
+    this.adapt(dt * 1000);
+    const t0 = performance.now();
+    this.frame(dt);
+    this.stats?.frame(dt * 1000, performance.now() - t0, this.state === 'race' && !this.paused && this.world.time > 0 ? this.world.time : null);
   };
 
   /** Drops resolution when frames run long and restores it when there is headroom. */
@@ -211,7 +245,15 @@ export class Game {
     if (this.deltaN % d.length === 0) {
       // The quickest frames reveal the display's refresh interval; never chase more than 120 fps or settle for under 60.
       const p = Float32Array.from(d).sort()[Math.floor(d.length * 0.1)];
-      this.target = clamp(p, 1000 / 120, 1000 / 58);
+      if (p < 28) this.capped = false;
+      // Slower still at full resolution: this phone was simply struggling.
+      else if (this.capped && p > 36) { this.capped = false; this.capRuledOut = true; }
+      else if (MOBILE && !this.capped && !this.capRuledOut && p < 36 && st.adaptive < 0.55) {
+        // The lowest resolution changed nothing, so it is not the GPU: give the sharp picture back.
+        this.capped = true; st.adaptive = 1; this.avg = p; this.late = 0;
+        this.resize();
+      }
+      this.target = this.capped ? p : clamp(p, 1000 / 120, 1000 / 58);
     }
     // Clipped, so one stray hitch cannot talk us into a lower resolution.
     this.avg += (Math.min(ms, this.target * 2) - this.avg) * Math.min(1, Math.min(ms, 50) / 350);
@@ -223,7 +265,7 @@ export class Game {
         if (this.trial) this.patience = Math.min(this.patience * 2, 160000);
         this.trial = false;
         this.late = 0; this.avg = goal;
-        st.adaptive = Math.max(0.5, st.adaptive - 0.1);
+        st.adaptive = Math.max(0.5, st.adaptive - (MOBILE && ms > this.target * 1.6 ? 0.2 : 0.1));
         this.resize();
       }
     } else {
@@ -234,7 +276,9 @@ export class Game {
 
   frame(dt: number) {
     const w = this.world;
+    this.input.autoThrottle = w.phase === 'racing';
     const inp = this.input.poll();
+    this.ui.showControls(this.state === 'race' && !this.paused && !w.player.finished);
     // After a pause, boost must be released before it counts again.
     if (this.boostHeld) { if (inp.boost) inp.boost = false; else this.boostHeld = false; }
     let alpha = 1;
@@ -248,7 +292,7 @@ export class Game {
     else if (this.state === 'intro') {
       this.t += dt; mode = 'grid';
       Object.assign(w.input, inp);
-      if (this.t >= INTRO) { this.state = 'race'; w.start(); this.stage.rig.snap(w.player); this.ui.hudVisible(true); this.audio.setMusic('race', 0.4, COUNTDOWN); mode = 'chase'; if (!this.manual && !document.hasFocus()) this.pause(); }
+      if (this.t >= INTRO) { this.state = 'race'; w.start(); this.stage.rig.snap(w.player); this.ui.hudVisible(true); this.audio.setMusic('race', 0.4, COUNTDOWN); mode = 'chase'; if (!this.manual && (portrait?.matches || (MOBILE ? document.hidden : !document.hasFocus()))) this.pause(); }
     } else if (!this.paused) {
       Object.assign(w.input, inp);
       const n0 = w.ticks;
@@ -260,7 +304,7 @@ export class Game {
         const n = Math.ceil(-w.time);
         if (n !== this.count && n <= 3 && n > 0) { this.ui.countdown(n); this.audio.play('countdown'); this.count = n; }
       } else if (this.count !== 0) { this.count = 0; this.ui.countdown(0); this.audio.play('go'); }
-      if (!this.prompted && w.time > 1.4 && w.time < 20 && w.player.speed < 5) { this.prompted = true; this.ui.message('Hold W to accelerate', 'A and D steer'); }
+      if (!this.prompted && w.time > 1.4 && w.time < 20 && w.player.speed < 5 && this.input.mode !== 'touch') { this.prompted = true; this.ui.message('Hold W to accelerate', 'A and D steer'); }
       if (w.boostOnline && !this.online) { this.online = true; this.ui.message('Boost online'); }
       if (this.hints < 2 && w.player.energy < 55 && !w.player.recharging && w.time > 12) { this.hints = w.player.lap >= 2 ? 2 : this.hints + 1; if (this.hints === 1 || w.player.lap >= 2) this.ui.message('Energy running down', 'Green strips recharge it'); }
       if (w.player.finished) {

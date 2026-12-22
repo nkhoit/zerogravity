@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
+import { MOBILE } from '../device.ts';
 import type { Pose } from '../sim/ship.ts';
 import type { Track } from '../sim/track.ts';
 import { RIVALS } from '../sim/world.ts';
@@ -36,6 +37,7 @@ export class Stage {
   readonly director = new Director();
   readonly gpu: string;
   readonly quality: Quality;
+  readonly qualityName: QualityName;
   views: ShipView[] = [];
   poses: Pose[] = [];
   /** Extra resolution factor driven by the adaptive scaler. */
@@ -51,7 +53,7 @@ export class Stage {
   private readonly sun = new THREE.DirectionalLight(SUN_COLOR, 7.6);
   private readonly sky: Sky;
   private readonly water: Water;
-  private post: Post;
+  readonly post: Post;
   private scenery!: Scenery;
   private ships!: GLTF;
   private readonly track: Track;
@@ -69,6 +71,7 @@ export class Stage {
   private constructor(canvas: HTMLCanvasElement, qualityName: QualityName, track: Track) {
     this.track = track;
     this.quality = QUALITY[qualityName];
+    this.qualityName = qualityName;
     const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', alpha: false, stencil: false, depth: false }));
     r.toneMapping = THREE.NoToneMapping;
     r.outputColorSpace = THREE.LinearSRGBColorSpace;
@@ -85,15 +88,18 @@ export class Stage {
   static async create(canvas: HTMLCanvasElement, quality: QualityName, track: Track, progress: (f: number, label: string) => void): Promise<Stage> {
     const st = new Stage(canvas, quality, track);
     const loader = new GLTFLoader();
-    progress(0.05, 'Loading machines');
-    let a = 0, b = 0;
-    const both = () => progress(0.05 + 0.35 * (a * 0.45 + b * 0.55), 'Loading machines');
-    const [ships, world] = await Promise.all([
-      loader.loadAsync('./models/ships.glb', (e) => { a = e.total ? e.loaded / e.total : 0; both(); }),
-      loader.loadAsync(st.quality.lowKit ? './models/world_low.glb' : './models/world.glb', (e) => { b = e.total ? e.loaded / e.total : 0; both(); }),
-    ]);
+    if (MOBILE) loader.setMeshoptDecoder((await import('three/addons/libs/meshopt_decoder.module.js')).MeshoptDecoder);
+    const files = [MOBILE ? 'ships_phone' : 'ships', MOBILE ? 'world_phone' : st.quality.lowKit ? 'world_low' : 'world'];
+    const got = files.map(() => 0), size = files.map(() => 0), mb = (n: number[]) => (n[0] + n[1]) / 1e6;
+    const report = () => {
+      // Sizes arrive with the first bytes of each file.
+      const known = size[0] > 0 && size[1] > 0;
+      progress(0.05 + (known ? 0.35 * Math.min(1, mb(got) / mb(size)) : 0), known ? `Loading machines and city, ${mb(got).toFixed(1)} of ${mb(size).toFixed(1)} MB` : 'Loading machines and city');
+    };
+    report();
+    const [ships, world] = await Promise.all(files.map((f, i) => loader.loadAsync(`./models/${f}.glb`, (e) => { got[i] = e.loaded; size[i] = Math.max(e.total, e.loaded); report(); })));
     st.ships = ships;
-    LIVERIES.forEach((l, i) => st.liveries.push(liveryTexture(l, i === 0 ? 'Zerogravity' : RIVALS[i - 1].team)));
+    LIVERIES.forEach((l, i) => st.liveries.push(liveryTexture(l, i === 0 ? 'Zerogravity' : RIVALS[i - 1].team, MOBILE ? 0.5 : 1)));
     await st.sky.bake(st.renderer, (f) => progress(0.4 + f * 0.25, 'Painting the sky'));
     const pm = new THREE.PMREMGenerator(st.renderer);
     st.scene.environment = pm.fromCubemap(st.sky.target.texture as unknown as THREE.CubeTexture).texture;

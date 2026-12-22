@@ -19,12 +19,13 @@ export const LIVERIES: Livery[] = [
   { paint: '#184534', paint2: '#a5dcc0', accent: '#ff8a5c', number: '49', glow: '#a8ff9e', mark: '#c9f0da' },
 ];
 
-/** Top-down livery sheet, 5 m by 8 m: number, stripes, panel lines and stencils on transparent. */
-export function liveryTexture(l: Livery, name: string): THREE.CanvasTexture {
+/** Top-down livery sheet, 5 m by 8 m: number, stripes, panel lines and stencils on transparent. `size` scales its resolution. */
+export function liveryTexture(l: Livery, name: string, size = 1): THREE.CanvasTexture {
   const W = 1280, H = 2048, k = W / 5;
   const c = document.createElement('canvas');
-  c.width = W; c.height = H;
+  c.width = W * size; c.height = H * size;
   const g = c.getContext('2d')!;
+  g.scale(size, size);
   g.translate(W / 2, H / 2);
   g.strokeStyle = 'rgba(8,9,12,0.55)'; g.lineWidth = 2.2;
   for (const y of [-2.6, -1.75, -0.7, 0.35, 1.25, 2.1]) { g.beginPath(); g.moveTo(-W / 2, y * k); g.lineTo(-0.55 * k, y * k + 26); g.lineTo(0.55 * k, y * k + 26); g.lineTo(W / 2, y * k); g.stroke(); }

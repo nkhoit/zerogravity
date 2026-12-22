@@ -5,6 +5,7 @@ import { PlayerEngine, RivalEngines } from './engine.ts';
 import type { EngineState, ListenerState, RivalState } from './engine.ts';
 import { ceilingCurve, filterNode, gainNode, Smooth } from './nodes.ts';
 import { SfxPlayer } from './sfx.ts';
+import { MOBILE } from '../device.ts';
 import type { SfxName } from './sfx.ts';
 
 export type { EngineState, ListenerState, RivalState, SfxName };
@@ -113,12 +114,19 @@ export class GameAudio {
   /** Lets a track chosen in the pause menu be heard properly before going back to the race. */
   private auditioning = false;
   private sinceControl = 1;
+  /** Context and wall time at the last gesture, to notice a clock that has stopped. */
+  private heard = { audio: -1, wall: 0 };
 
   constructor() {
     if (typeof OfflineAudioContext === 'undefined') return;
     void this.preload();
     document.addEventListener('visibilitychange', () => this.followVisibility());
+    // Coming back to a page Safari had frozen does not always fire visibilitychange.
+    window.addEventListener('pageshow', () => this.followVisibility());
   }
+
+  /** For the readout: what the browser says the audio is doing. */
+  get status(): string { return this.failed ? 'failed' : !this.mix ? 'locked' : `${this.mix.ctx.state}${this.players ? '' : ', loading'}`; }
 
   get ready(): boolean {
     return this.mix?.ctx.state === 'running' && this.players !== null;
@@ -128,6 +136,9 @@ export class GameAudio {
     if (this.failed || typeof AudioContext === 'undefined') return;
     try {
       if (!this.mix) {
+        // As a game rather than a web page, so the iPhone's silent switch leaves it alone.
+        const session = (navigator as { audioSession?: { type: string } }).audioSession;
+        if (session) session.type = 'playback';
         this.mix = buildMix(new AudioContext({ sampleRate: SAMPLE_RATE, latencyHint: 'interactive' }));
         this.buildPlayers();
         this.applyVolumes();
@@ -135,7 +146,13 @@ export class GameAudio {
         this.startWanted();
       }
       const { ctx } = this.mix;
-      if (ctx.state === 'running') return;
+      if (ctx.state === 'running') {
+        // After a call or an app switch Safari can report a running context whose clock stands still.
+        const wall = performance.now(), { audio, wall: then } = this.heard;
+        this.heard = { audio: ctx.currentTime, wall };
+        if (ctx.currentTime !== audio || wall - then < 500) return;
+        await ctx.suspend();
+      }
       // Without a user gesture resume() stays pending forever, and callers should not hang on it.
       await Promise.race([ctx.resume(), new Promise((resolve) => setTimeout(resolve, UNLOCK_TIMEOUT_MS))]);
     } catch (error) {
@@ -180,6 +197,7 @@ export class GameAudio {
     this.scene = scene;
     this.fade = fadeSeconds > 0 ? Math.min(fadeSeconds, 30) : 0.02;
     this.dropAt = dropIn > 0 ? performance.now() / 1000 + dropIn : 0;
+    if (scene === 'race' && this.mix) void this.fetchTrack('results');
     this.auditioning = false;
     this.applyPause();
     this.startWanted();
@@ -317,7 +335,8 @@ export class GameAudio {
       console.warn('Sound effects did not load', error);
     }
     await this.fetchTrack(this.raceTrack);
-    await this.fetchTrack('results');
+    // Phones fetch it during the race instead.
+    if (!MOBILE) await this.fetchTrack('results');
   }
 
   /** Frame updates stop in a hidden tab, which would leave the engine droning on its last state. */
