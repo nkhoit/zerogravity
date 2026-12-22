@@ -126,10 +126,13 @@ export class Stage {
   async warm() {
     await this.renderer.compileAsync(this.scene, this.camera);
     for (const t of this.liveries) this.renderer.initTexture(t);
+    // Draw everything once, on screen or not: buffers upload on first use, and that would otherwise land mid-race.
+    const culled: THREE.Object3D[] = [];
+    this.scene.traverse((o) => { if (o.frustumCulled && (o as THREE.Mesh).isMesh) { culled.push(o); o.frustumCulled = false; } });
     const all = (['lance', 'solstice', 'ironwake', 'nightjar'] as Hull[]).map((h) => this.view(h, 0));
     const hidden = all.filter((v) => !this.views.includes(v));
     for (const v of hidden) { v.group.visible = true; v.group.traverse((o) => { o.frustumCulled = false; }); this.scene.add(v.group); }
-    return () => { for (const v of hidden) { this.scene.remove(v.group); v.group.traverse((o) => { o.frustumCulled = true; }); } };
+    return () => { for (const o of culled) o.frustumCulled = true; for (const v of hidden) { this.scene.remove(v.group); v.group.traverse((o) => { o.frustumCulled = true; }); } };
   }
 
   private view(hull: Hull, i: number): ShipView {

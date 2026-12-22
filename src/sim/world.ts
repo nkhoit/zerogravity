@@ -129,6 +129,8 @@ export class World {
         this.player.u = 20;
         this.events.push({ type: 'launch', ship: 0, value: 1 });
       }
+      // The sharper rivals nail their launches too.
+      for (const s of this.ships) if (s.index > 0 && this.entrants[s.index].pilot.skill > 0.85) { s.dashT = 0.12; s.u = 14; }
     }
 
     for (let i = 0; i < this.ships.length; i++) {

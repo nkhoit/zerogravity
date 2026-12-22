@@ -64,6 +64,8 @@ const shots = {
   mouth: at('tunnel', -0.12), tunnel: at('tunnel', 0.45), exit: at('tunnel', 0.93), shore: at('shore', 0.6), loop0: at('loop', 0.08), loop: at('loop', 0.3), loop2: at('loop', 0.62),
   hairpin: at('hairpin', 0.45), cork: at('corkscrew', 0.35), cork2: at('corkscrew', 0.6), spire: at('spire', 0.5), low: at('lowline', 0.4), final: at('final', 0.4),
   boost: async (id) => { await page.evaluate((d) => window.raceTo(d), await sec('approach', 0.3)); await page.evaluate(() => { const p = window.__zg.game.world.player; p.energy = 100; p.boostT = 1.25; p.u += 16; window.play(0.7); }); await snap(id); },
+  /** One frame every 2 s for a whole lap, to catch anything misplaced around the circuit. */
+  lap: async () => { await page.evaluate(() => window.raceTo(60)); for (let i = 0; i < 18; i++) { await page.evaluate(() => window.play(2)); await snap(`lap_${String(i).padStart(2, '0')}`); } },
   finish: async (id) => { await page.evaluate(() => { window.raceTo(window.__zg.track.length * 3 - 60); window.play(0.6); }); await snap(id); },
   results: async (id) => { await page.evaluate(() => { window.raceTo(window.__zg.track.length * 3 - 60); window.play(6); }); await page.waitForTimeout(300); await snap(id); },
   pause: async (id) => { await page.evaluate((d) => window.raceTo(d), await sec('start', 0.6)); await page.evaluate(() => { window.__zg.game.pause(); window.play(0.1); }); await snap(id); await page.evaluate(() => window.__zg.game.ui.closeOverlay()); },
