@@ -19,7 +19,7 @@ export interface ShipSpec {
 export const SPECS: Record<ShipSpec['hull'], ShipSpec> = {
   lance: { hull: 'lance', topSpeed: 188, accel: 74, boostSpeed: 274, boostAccel: 265, grip: 5.0, turn: 1.0, toughness: 1.0 },
   solstice: { hull: 'solstice', topSpeed: 185, accel: 78, boostSpeed: 270, boostAccel: 255, grip: 5.8, turn: 1.08, toughness: 0.95 },
-  ironwake: { hull: 'ironwake', topSpeed: 192, accel: 64, boostSpeed: 278, boostAccel: 240, grip: 4.3, turn: 0.94, toughness: 1.5 },
+  ironwake: { hull: 'ironwake', topSpeed: 192, accel: 64, boostSpeed: 280, boostAccel: 285, grip: 4.3, turn: 0.94, toughness: 1.5 },
   nightjar: { hull: 'nightjar', topSpeed: 184, accel: 86, boostSpeed: 284, boostAccel: 300, grip: 5.2, turn: 1.04, toughness: 0.75 },
 };
 
