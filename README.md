@@ -14,7 +14,7 @@ npm run build
 npm run serve
 ```
 
-Then open [localhost:4173](http://localhost:4173/) in Chrome or Edge.
+Then open [localhost:4173](http://localhost:4173/) in Chrome, Edge or Firefox.
 
 The build in `dist/` is plain static files with relative paths, so it can be hosted anywhere, including in a subfolder. It has to be served over HTTP; opening `index.html` from disk will not work.
 
@@ -66,9 +66,9 @@ Things worth knowing:
 
 ## If it runs slowly
 
-The game asks for the fast GPU, but on Windows the browser has the last word. The settings screen shows which one is in use. If it is the integrated one, open Windows Settings, then System, Display, Graphics, add your browser and choose High performance.
+The game asks for the fast GPU, but on Windows the browser has the last word. The title screen says so if the browser picked the integrated one. In that case open Windows Settings, then System, Display, Graphics, add your browser and choose High performance.
 
-Graphics has four presets, picked automatically from the GPU. Phones and tablets have a fifth of their own, used by Auto. Adaptive resolution lowers the internal resolution when frames run long.
+Graphics has four presets, picked automatically from the GPU. Phones and tablets have a fifth of their own, used by Auto. Firefox hides which GPU it runs on and names an old relative instead, so there Auto times a short calculation while loading. A preset you choose yourself always wins. Adaptive resolution lowers the internal resolution when frames run long.
 
 ## Development
 
@@ -93,13 +93,14 @@ python art/audio/master.py   # rebuild public/audio from raw takes, see below
 
 The simulation steps at a fixed 240 Hz and rendering interpolates between steps, so handling is the same on any display.
 
-Tools for checking changes, all using installed Chrome (start `npm run dev` first):
+Tools for checking changes, all using installed Chrome (start `npm run dev` first). `keyrace`, `flowtest`, `pacing` and `audiocheck` also take `--firefox` to run in installed Firefox, in a throwaway profile:
 
 ```
 node tools/capture.mjs out all            # screenshots around the lap
 node tools/capture.mjs out seq:loop:0.1:12:12   # a frame sequence
 node tools/perf.mjs --q=high              # GPU and CPU time at 1440p and 4K
 node tools/keyrace.mjs                    # a full race through real key presses
+node tools/pacing.mjs --q=high            # how evenly frames arrive during a race
 node tools/humanrace.ts standard lance    # simulated human players, in Node; add `touch` for two thumbs
 node tools/touch.mjs shots out            # every screen at phone and tablet sizes
 node tools/touch.mjs race                 # a full race through real multi-touch events

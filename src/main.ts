@@ -10,7 +10,8 @@ import { IOS, MOBILE, STANDALONE } from './device.ts';
 import { Game } from './game.ts';
 import type { QualityName } from './render/post.ts';
 import { gpuName, Stage } from './render/stage.ts';
-import { guessQuality, loadSettings, saveSettings } from './settings.ts';
+import { gpuSpeed, guessQuality } from './gpu.ts';
+import { loadSettings, saveSettings } from './settings.ts';
 import { Track } from './sim/track.ts';
 import { Ui } from './ui/ui.ts';
 
@@ -41,9 +42,9 @@ async function boot() {
   const probe = document.createElement('canvas').getContext('webgl2', { powerPreference: 'high-performance' });
   if (!probe) { ui.fail('This browser or machine does not offer WebGL 2, which the game needs.'); return; }
   const gpu = gpuName(probe);
-  probe.getExtension('WEBGL_lose_context')?.loseContext();
   const forced = params.get('quality') as QualityName | null;
-  const quality = forced ?? (settings.quality === 'auto' ? guessQuality(gpu) : settings.quality);
+  const quality = forced ?? (settings.quality === 'auto' ? guessQuality(gpu, MOBILE, () => gpuSpeed(probe)) : settings.quality);
+  probe.getExtension('WEBGL_lose_context')?.loseContext();
   await Promise.all(['italic 800 40px "Barlow Condensed"', '500 40px "Barlow Condensed"', '700 40px "Barlow Condensed"', 'italic 900 40px "Barlow Condensed"'].map((f) => document.fonts.load(f)));
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault();

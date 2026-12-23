@@ -252,7 +252,7 @@ export class Ui {
   }
 
   /** Pause sheet during a race, or plain settings from the title. */
-  settings(s: Settings, paused: boolean, gpu: string, onClose: () => void) {
+  settings(s: Settings, paused: boolean, onClose: () => void) {
     this.closeOverlay(true);
     const range = (k: keyof Settings, label: string, min: number, max: number, step: number) =>
       `<label class="row"><span>${label}</span><input type="range" data-s="${k}" min="${min}" max="${max}" step="${step}" value="${s[k]}"></label>`;
@@ -263,7 +263,7 @@ export class Ui {
       <label class="row"><span>Race music</span><select data-s="raceTrack">${Object.entries(RACE_TRACKS).map(([k, v]) => `<option value="${k}" ${k === s.raceTrack ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
       ${range('master', 'Volume', 0, 1, 0.05)}${range('music', 'Music', 0, 1, 0.05)}${range('sfx', 'Effects', 0, 1, 0.05)}
       ${MOBILE ? `<label class="row"><span>Show frame rate</span><input type="checkbox" data-s="stats" ${s.stats ? 'checked' : ''}></label>` : ''}
-      <div class="note">Rendering on ${gpu}. ${MOBILE ? (paused ? 'Graphics can be changed from the title screen. Steering assist applies from the next race' : 'Changing graphics reloads the page') : `Press Enter to apply a graphics change. It reloads the page${paused ? ' and ends this race. Steering assist applies from the next race' : ''}`}.</div></div>
+      <div class="note">${MOBILE ? (paused ? 'Graphics can be changed from the title screen. Steering assist applies from the next race' : 'Changing graphics reloads the page') : `Press Enter to apply a graphics change. It reloads the page${paused ? ' and ends this race. Steering assist applies from the next race' : ''}`}.</div></div>
       <div><h3>Controls</h3><div class="by-touch"><p>Slide your left thumb anywhere on the left half to steer. The ship accelerates by itself.</p><p><b>Boost</b> spends energy, which is also your shield. Tap it when the countdown shows 1 for a flying start.</p><p><b>Air brakes</b> swing you through tight corners. <b>Brake</b> slows you down.</p><p>Green strips recharge energy. Orange pads are free speed.</p>
         <div class="side"><button data-a="view">Camera: ${this.on.view()}</button></div><p class="note">A keyboard or gamepad works too. The buttons on screen step aside when you use one.</p></div><div class="keys by-keys">
         <span><kbd>W</kbd> <kbd>↑</kbd></span><span>Accelerate</span><span><kbd>A</kbd> <kbd>D</kbd> <kbd>←</kbd> <kbd>→</kbd></span><span>Steer</span>

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { MOBILE } from '../device.ts';
+import { tidyGpuName } from '../gpu.ts';
 import type { Pose } from '../sim/ship.ts';
 import type { Track } from '../sim/track.ts';
 import { RIVALS } from '../sim/world.ts';
@@ -245,9 +246,5 @@ const breathe = () => new Promise((r) => setTimeout(r, 0));
 
 export function gpuName(gl: WebGL2RenderingContext): string {
   const e = gl.getExtension('WEBGL_debug_renderer_info');
-  const raw = String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
-  const clean = raw.replace(/\((R|TM|C)\)/gi, '');
-  const m = clean.match(/ANGLE \([^,]+, ([^(,]+)/);
-  return (m ? m[1] : clean).replace(/\s+(Direct3D|OpenGL|Vulkan|vs_).*$/, '').trim();
+  return tidyGpuName(String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER)));
 }
-

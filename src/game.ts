@@ -7,7 +7,9 @@ import type { Action } from './input.ts';
 import { VIEWS } from './render/camera.ts';
 import type { CameraMode } from './render/stage.ts';
 import { Stage } from './render/stage.ts';
-import { isIntegrated, saveSettings } from './settings.ts';
+import { isIntegrated, isVague } from './gpu.ts';
+import { Pace } from './pace.ts';
+import { saveSettings } from './settings.ts';
 import type { Settings } from './settings.ts';
 import { clamp } from './sim/math.ts';
 import { makeFrame } from './sim/track.ts';
@@ -39,6 +41,7 @@ export class Game {
   private readonly settings: Settings;
   private readonly track: Track;
   private last = 0;
+  private readonly pace = new Pace();
   private t = 0;
   private introTime = INTRO;
   /** Counting back in after a pause: thumbs need a moment to find the controls again. */
@@ -145,7 +148,7 @@ export class Game {
     this.audio.setMusic('menu', 1.2);
     const gpu = this.stage.gpu;
     this.ui.title(!MOBILE && isIntegrated(gpu)
-      ? `<b>Your browser picked the integrated GPU (${gpu}).</b> For full quality, set this browser to High performance in Windows Settings, System, Display, Graphics.`
+      ? `<b>Your browser picked the integrated GPU${isVague(gpu) ? '' : ` (${gpu})`}.</b> For full quality, set this browser to High performance in Windows Settings, System, Display, Graphics.`
       : `<span class="by-keys"><kbd>↑</kbd><kbd>↓</kbd> choose <kbd>Enter</kbd> confirm</span>${IOS && !STANDALONE ? '<span class="by-touch">For full screen: Share, then Add to Home Screen.</span>' : ''}`);
   }
 
@@ -188,7 +191,7 @@ export class Game {
     if (this.hold > 0) { this.hold = 0; this.counting = false; this.ui.resuming(0); }
     this.audio.setPaused(true);
     this.ui.showControls(false);
-    this.ui.settings(this.settings, true, this.stage.gpu, () => this.resume());
+    this.ui.settings(this.settings, true, () => this.resume());
   }
   resume() {
     if (MOBILE) this.gaps = [];
@@ -225,7 +228,7 @@ export class Game {
   /** The title screen shows the player's ship twice as often as anyone else. */
   private shotPlayer() { return Math.floor(this.stage.time / 6) % 3 !== 2; }
 
-  openSettings() { this.ui.settings(this.settings, false, this.stage.gpu, () => this.audio.setMusic('menu', 0.8)); }
+  openSettings() { this.ui.settings(this.settings, false, () => this.audio.setMusic('menu', 0.8)); }
 
   changed(key: keyof Settings) {
     this.applySettings();
@@ -253,7 +256,7 @@ export class Game {
     if (dt <= 0) return;
     this.adapt(dt * 1000);
     const t0 = performance.now();
-    this.frame(dt);
+    this.frame(this.pace.step(dt));
     this.stats?.frame(dt * 1000, performance.now() - t0, this.state === 'race' && !this.paused && this.world.time > 0 && !this.world.player.finished ? this.world.time : null, this.state !== 'title' && this.state !== 'garage');
   };
 
