@@ -1,15 +1,17 @@
-/** End-to-end checks through real key presses against a running build: node tools/flowtest.mjs [--url=http://localhost:4173/] */
+/** End-to-end checks through real key presses against a running build: node tools/flowtest.mjs [--url=http://localhost:4173/] [--firefox] */
 import { chromium } from 'playwright-core';
+import { firefox } from './firefox.mjs';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 const opt = Object.fromEntries(process.argv.slice(2).map((a) => a.replace(/^--/, '').split('=')));
 const url = opt.url ?? 'http://localhost:4173/';
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zg-flow-'));
-const ctx = await chromium.launchPersistentContext(dir, { channel: 'chrome', headless: false, args: ['--headless=new', '--mute-audio'], viewport: { width: 1600, height: 900 } });
+const ctx = 'firefox' in opt ? await firefox({ width: 1600, height: 900 }) : await chromium.launchPersistentContext(dir, { channel: 'chrome', headless: false, args: ['--headless=new', '--mute-audio'], viewport: { width: 1600, height: 900 } });
 const page = ctx.pages()[0];
 const errors = [], missing = [];
 let loads = 0;
 page.on('load', () => loads++);
-page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errors.push(m.text().slice(0, 300)); });
+// three.js mentions extensions Firefox does not have and then does without them.
+page.on('console', (m) => { if ((m.type() === 'error' || m.type() === 'warning') && !/(parallel_shader_compile|multi_draw) extension not supported/.test(m.text())) errors.push(m.text().slice(0, 300)); });
 page.on('pageerror', (e) => errors.push('pageerror ' + e.message));
 page.on('response', (r) => { if (r.status() >= 400) missing.push(`${r.status()} ${r.url()}`); });
 // Listen in on whatever reaches the speakers.

@@ -3,18 +3,20 @@
  *   node tools/audiocheck.mjs <outDir> sweep            engine alone from idle to full boost
  *   node tools/audiocheck.mjs <outDir> shots            every one-shot effect, one after another
  *   node tools/audiocheck.mjs <outDir> race[:track[:only]]   a full race; only = music, sfx or all
+ *        --firefox records there instead of in Chrome
  *        --vol=0.8 uses the default sliders at that master volume, --sec stops early, --next=13,26 changes track then
  *   node tools/audiocheck.mjs <outDir> menu | results | switch
  *   node tools/audiocheck.mjs <outDir> files            loop seams and file starts, as decoded by the browser
  */
 import { chromium } from 'playwright-core';
+import { firefox } from './firefox.mjs';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 
 const [out, list = 'sweep', ...rest] = process.argv.slice(2);
 const opt = Object.fromEntries(rest.map((a) => a.replace(/^--/, '').split('=')));
 fs.mkdirSync(out, { recursive: true });
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zg-aud-'));
-const ctx = await chromium.launchPersistentContext(dir, { channel: 'chrome', headless: false, args: ['--headless=new', '--mute-audio', '--autoplay-policy=no-user-gesture-required'], viewport: { width: 1280, height: 720 } });
+const ctx = 'firefox' in opt ? await firefox({ width: 1280, height: 720, real: true }) : await chromium.launchPersistentContext(dir, { channel: 'chrome', headless: false, args: ['--headless=new', '--mute-audio', '--autoplay-policy=no-user-gesture-required'], viewport: { width: 1280, height: 720 } });
 const page = ctx.pages()[0];
 const manifest = JSON.parse(fs.readFileSync(new URL('../src/audio/manifest.json', import.meta.url), 'utf8'));
 const errors = [];

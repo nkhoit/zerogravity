@@ -1,19 +1,21 @@
 /**
  * Plays a full race through the real keyboard path (trusted key events from Chrome, real time)
  * with a human-like model: digital keys only, 130 ms reaction delay, decisions at 25 Hz.
- *   node tools/keyrace.mjs [--url=] [--diff=standard] [--hull=lance] [--shots=dir]
+ *   node tools/keyrace.mjs [--url=] [--diff=standard] [--hull=lance] [--shots=dir] [--firefox] [--q=high --w=1600 --h=900]
  */
 import { chromium } from 'playwright-core';
+import { firefox } from './firefox.mjs';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 const opt = Object.fromEntries(process.argv.slice(2).map((a) => a.replace(/^--/, '').split('=')));
 const url = opt.url ?? 'http://localhost:5173/';
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zg-key-'));
-const ctx = await chromium.launchPersistentContext(dir, { channel: 'chrome', headless: false, args: ['--headless=new', '--mute-audio'], viewport: { width: 1600, height: 900 } });
+const width = +(opt.w ?? 1600), height = +(opt.h ?? 900);
+const ctx = 'firefox' in opt ? await firefox({ width, height, real: !('headless' in opt) }) : await chromium.launchPersistentContext(dir, { channel: 'chrome', headless: false, args: ['--headless=new', '--mute-audio'], viewport: { width, height } });
 const page = ctx.pages()[0];
 const errors = [];
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 300)); });
 page.on('pageerror', (e) => errors.push('pageerror ' + e.message));
-await page.goto(url); await page.waitForFunction(() => window.__zg, null, { timeout: 60000 });
+await page.goto(opt.q ? `${url}?quality=${opt.q}` : url); await page.waitForFunction(() => window.__zg, null, { timeout: 60000 });
 await page.evaluate(([d, h]) => { Object.assign(window.__zg.settings, { difficulty: d, hull: h }); }, [opt.diff ?? 'standard', opt.hull ?? 'lance']);
 await page.waitForTimeout(800);
 // Menus by keyboard only: title -> garage -> race -> skip intro.

@@ -1,9 +1,10 @@
-/** Frame pacing with normal display sync, over a full race driven by a bot. node tools/pacing.mjs [--w=2560 --h=1440 --q=high --sec=40] */
+/** Frame pacing with normal display sync, over a full race driven by a bot. node tools/pacing.mjs [--w=2560 --h=1440 --q=high --sec=40] [--firefox] */
 import { chromium } from 'playwright-core';
+import { firefox } from './firefox.mjs';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 const opt = Object.fromEntries(process.argv.slice(2).map((a) => a.replace(/^--/, '').split('=')));
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zg-pace-'));
-const ctx = await chromium.launchPersistentContext(dir, { channel: 'chrome', headless: false, args: ['--headless=new', '--mute-audio', ...('igpu' in opt ? ['--force_low_power_gpu'] : [])], viewport: { width: +(opt.w ?? 2560), height: +(opt.h ?? 1440) } });
+const ctx = 'firefox' in opt ? await firefox({ width: +(opt.w ?? 2560), height: +(opt.h ?? 1440), real: !('headless' in opt) }) : await chromium.launchPersistentContext(dir, { channel: 'chrome', headless: false, args: ['--headless=new', '--mute-audio', ...('igpu' in opt ? ['--force_low_power_gpu'] : [])], viewport: { width: +(opt.w ?? 2560), height: +(opt.h ?? 1440) } });
 const page = ctx.pages()[0];
 // --igpu: run on the integrated GPU of a two-GPU machine.
 if ('igpu' in opt) await page.addInitScript(() => { const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (t, o) { return g.call(this, t, t.startsWith('webgl') ? { ...o, powerPreference: 'low-power' } : o); }; });
