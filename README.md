@@ -42,7 +42,7 @@ A copy that is still open, or that a phone brings back from memory, compares its
 
 The deployment uses the `ZEROGRAVITY_URL` repository variable and this app's `AZURE_STATIC_WEB_APPS_API_TOKEN` Actions secret. To retry, run the workflow on `main`; to roll back, revert the change on `main`.
 
-After the live revision check, a separate job requests a [fresh arcade build](https://github.com/nkhoit/games.khoit.dev/actions/workflows/deploy.yml). It needs the `ARCADE_DISPATCH_TOKEN` Actions secret (fine-grained GitHub token, only `nkhoit/games.khoit.dev`, Actions: read and write). If unset, the job warns and the standalone game stays live. The arcade still checks periodically; you can also run **Publish arcade** on `main` manually. The arcade selects the deployed revision itself and reruns its own checks before publishing.
+Azure Front Door routes [arcade play](https://games.khoit.dev/zerogravity/play/) to this deployment without a second build. The arcade reads the deployed `build.txt` directly. Keep assets relative and browser storage namespaced.
 
 ## Controls
 

@@ -1,7 +1,9 @@
 {
   "globalHeaders": {
     "Cache-Control": "no-cache",
-    "X-Content-Type-Options": "nosniff"
+    "X-Content-Type-Options": "nosniff",
+    "Content-Security-Policy": "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+    "Referrer-Policy": "no-referrer"
   },
   "mimeTypes": {
     ".glb": "model/gltf-binary",

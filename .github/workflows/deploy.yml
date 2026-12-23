@@ -58,21 +58,3 @@ jobs:
           done
           echo 'Production did not serve this build.' >&2
           exit 1
-
-  # Never expose the cross-repository credential to checkout, npm or game code.
-  notify-arcade:
-    needs: deploy
-    if: success() && github.ref == 'refs/heads/main'
-    permissions: {}
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    steps:
-      - name: Request a fresh arcade build
-        env:
-          GH_TOKEN: ${{ secrets.ARCADE_DISPATCH_TOKEN }}
-        run: |
-          if [[ -z "$GH_TOKEN" ]]; then
-            echo '::warning::ARCADE_DISPATCH_TOKEN is not configured. Use Publish arcade on main to sync manually.'
-            exit 0
-          fi
-          gh workflow run deploy.yml --repo nkhoit/games.khoit.dev --ref main
