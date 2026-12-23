@@ -14,6 +14,7 @@ import { gpuSpeed, guessQuality } from './gpu.ts';
 import { loadSettings, saveSettings } from './settings.ts';
 import { Track } from './sim/track.ts';
 import { Ui } from './ui/ui.ts';
+import { watchForUpdate } from './update.ts';
 
 /** Android can hide its bars and hold landscape. iPhones offer neither to a web page; there it takes the home screen. */
 function goFullScreen() {
@@ -29,9 +30,10 @@ async function boot() {
   const settings = loadSettings();
   const track = new Track();
   let game: Game;
+  const checkForUpdate = watchForUpdate(() => !game || game.state === 'title');
   const audio = new GameAudio();
   const ui = new Ui(track, {
-    race: () => { goFullScreen(); game.toRace(); }, garage: () => game.toGarage(), settings: () => game.openSettings(), title: () => game.toTitle(),
+    race: () => { goFullScreen(); game.toRace(); }, garage: () => game.toGarage(), settings: () => game.openSettings(), title: () => { game.toTitle(); checkForUpdate(); },
     resume: () => game.resume(), restart: () => game.toRace(true),
     hull: () => game.changeHull(),
     view: () => ({ chase: 'close', far: 'far', nose: 'nose' })[game.stage.rig.view], nextView: () => game.nextView(),

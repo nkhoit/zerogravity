@@ -38,6 +38,8 @@ To see the frame rate, resolution and GPU, add `?stats` to the address or switch
 
 Pushes to `main` run [GitHub Actions](.github/workflows/deploy.yml) on Node 24. The workflow runs the simulation tests and checks the production build in Chrome through the first acceleration, then publishes only `dist/` to [Azure Static Web Apps](https://black-forest-010ffa81e.3.azurestaticapps.net/). It verifies the live entry page and revision. The title screen shows the short commit; `/build.txt` serves the full SHA.
 
+A copy that is still open, or that a phone brings back from memory, compares itself with `/build.txt` when it starts, when it becomes visible again and on every return to the title screen. If a newer build is live it reloads itself, only from the title screen and once per build. Builds made without `VITE_BUILD_SHA` never do this.
+
 The deployment uses the `ZEROGRAVITY_URL` repository variable and this app's `AZURE_STATIC_WEB_APPS_API_TOKEN` Actions secret. To retry, run the workflow on `main`; to roll back, revert the change on `main`.
 
 ## Controls
@@ -106,6 +108,7 @@ node tools/touch.mjs shots out            # every screen at phone and tablet siz
 node tools/touch.mjs race                 # a full race through real multi-touch events
 node tools/simrace.ts standard            # bot races, in Node
 node tools/flowtest.mjs                   # menus, race flow and audio, against npm run serve
+node tools/updatetest.mjs                 # an old copy meeting a newer deployment, in Chrome and WebKit
 node tools/audiocheck.mjs out files,sweep,race:rock   # loop seams, and WAVs of what the game really plays
 node tools/clip.mjs clip.mp4 --wav=out/race_rock_all.wav   # a gameplay video with that sound
 ```
