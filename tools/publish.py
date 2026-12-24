@@ -14,7 +14,7 @@ from azure.storage.blob import ContainerClient, ContentSettings
 
 ACCOUNT = 'https://khoitgamesprod.blob.core.windows.net'
 GAME = 'zerogravity'
-PREVIOUS_RELEASE = '324597d74478859d5610f9eb01197b1be08d09bf'
+PREVIOUS_RELEASE = '69c76beff824b4f0c9a6cc300958014d0bd35af0'
 MIGRATED_AT = '2026-12-23T15:00:24+00:00'
 MIME = {
     '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css',
@@ -93,8 +93,9 @@ def publish():
         put('index.html', entry, 'no-cache', metadata)
         if 'arcade.json' in current:
             put('arcade.json', current['arcade.json'], 'no-cache', metadata)
-        subprocess.run(['xvfb-run', '-a', 'node', 'tools/check-build.mjs', sha, root + 'index.html'], check=True, timeout=240)
+        # Startup checks this marker on pageshow. Promote both files before launching Chrome.
         put('build.txt', current['build.txt'], 'no-cache', metadata)
+        subprocess.run(['xvfb-run', '-a', 'node', 'tools/check-build.mjs', sha, root + 'index.html'], check=True, timeout=240)
         for name, data in current.items():
             with urlopen(root + name, timeout=20) as response:
                 assert response.read() == data
