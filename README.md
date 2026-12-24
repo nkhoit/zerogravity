@@ -36,13 +36,10 @@ To see the frame rate, resolution and GPU, add `?stats` to the address or switch
 
 ## Deployment
 
-Pushes to `main` run [GitHub Actions](.github/workflows/deploy.yml) on Node 24. The workflow runs the simulation tests and checks the production build in Chrome through the first acceleration, then publishes only `dist/` to [Azure Static Web Apps](https://black-forest-010ffa81e.3.azurestaticapps.net/). It verifies the live entry page and revision. The title screen shows the short commit; `/build.txt` serves the full SHA.
+[Play on Khoi’s Arcade](https://games.khoit.dev/zerogravity/play/). Browser data stays with the site where you played. Keep runtime asset paths relative and storage keys namespaced.
 
-A copy that is still open, or that a phone brings back from memory, compares itself with `/build.txt` when it starts, when it becomes visible again and on every return to the title screen. If a newer build is live it reloads itself, only from the title screen and once per build. Builds made without `VITE_BUILD_SHA` never do this.
+The deployment workflow runs the tests and a production Chrome check. On `main` it uploads the compiled game to a revision-specific directory in this game’s Azure Blob container using a scoped GitHub OIDC identity. Front Door serves the game at `/zerogravity/play/`. The stable entry page selects the release and `build.txt` identifies it. To retry, dispatch the workflow on `main`; to roll back a release, revert it on `main`. No catalog rebuild is needed.
 
-The deployment uses the `ZEROGRAVITY_URL` repository variable and this app's `AZURE_STATIC_WEB_APPS_API_TOKEN` Actions secret. To retry, run the workflow on `main`; to roll back, revert the change on `main`.
-
-Azure Front Door routes [arcade play](https://games.khoit.dev/zerogravity/play/) to this deployment without a second build. The arcade reads the deployed `build.txt` directly. Keep assets relative and browser storage namespaced.
 
 ## Controls
 

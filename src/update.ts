@@ -25,7 +25,8 @@ export function watchForUpdate(idle: () => boolean): () => void {
     if (busy || document.hidden || !idle()) return;
     busy = true;
     try {
-      const r = await fetch('./build.txt', { cache: 'no-store', signal: AbortSignal.timeout(5000) });
+      // Resolve against the stable launch URL, not the versioned asset base.
+      const r = await fetch(new URL('./build.txt', location.href), { cache: 'no-store', signal: AbortSignal.timeout(5000) });
       const sha = r.ok ? (await r.text()).trim() : '';
       if (/^[0-9a-f]{40}$/.test(sha) && sha !== BUILD && idle() && firstTime(sha)) {
         // A new address gets past a cached entry page.
