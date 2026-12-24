@@ -3,26 +3,27 @@ name: Deploy Zerogravity
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
+  id-token: write
 
 concurrency:
-  group: zerogravity-production
+  group: zerogravity-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    env:
-      SITE_URL: ${{ vars.ZEROGRAVITY_URL }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+          fetch-depth: 2
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
@@ -31,30 +32,20 @@ jobs:
       - run: npm test
       - name: Build and check production bundle in Chrome
         run: |
-          test -n "$SITE_URL"
           VITE_BUILD_SHA="$GITHUB_SHA" npm run build
           test -f dist/staticwebapp.config.json
           printf '%s\n' "$GITHUB_SHA" > dist/build.txt
           node tools/check-build.mjs "$GITHUB_SHA"
-      - name: Upload only dist to Azure Static Web Apps
-        uses: Azure/static-web-apps-deploy@4d27395796ac319302594769cfe812bd207490b1 # v1
+      - name: Install Blob publishing dependencies
+        if: github.ref == 'refs/heads/main'
+        run: python3 -m pip install --quiet azure-storage-blob==12.31.1 azure-identity==1.27.1
+      - name: Sign in with the game’s container-scoped identity
+        if: github.ref == 'refs/heads/main'
+        uses: azure/login@514eba5804f0f7e4d1ff10eb33856fe14bc5f3f2 # v2
         with:
-          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
-          action: upload
-          app_location: dist
-          output_location: ''
-          skip_app_build: true
-          skip_api_build: true
-          production_branch: main
-      - name: Verify production revision and entry page
-        run: |
-          for attempt in {1..18}; do
-            if curl -fsS --max-time 10 "$SITE_URL/build.txt?rev=$GITHUB_SHA" | cmp -s dist/build.txt - &&
-               curl -fsS --max-time 10 "$SITE_URL/?rev=$GITHUB_SHA" | cmp -s dist/index.html -; then
-              echo "Verified $GITHUB_SHA at $SITE_URL"
-              exit 0
-            fi
-            sleep 5
-          done
-          echo 'Production did not serve this build.' >&2
-          exit 1
+          client-id: ${{ vars.ARCADE_BLOB_CLIENT_ID }}
+          tenant-id: ${{ vars.ARCADE_BLOB_TENANT_ID }}
+          subscription-id: ${{ vars.ARCADE_BLOB_SUBSCRIPTION }}
+      - name: Publish versioned assets and verify the live game
+        if: github.ref == 'refs/heads/main'
+        run: python3 tools/publish.py
