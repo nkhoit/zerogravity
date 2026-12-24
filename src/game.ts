@@ -1,3 +1,4 @@
+import { arcadeLaunch } from './arcade.ts';
 import * as THREE from 'three';
 import { GameAudio, RACE_TRACKS } from './audio/audio.ts';
 import type { EngineState, ListenerState, RaceTrack, RivalState } from './audio/audio.ts';
@@ -175,6 +176,7 @@ export class Game {
     this.paused = false; this.audio.setPaused(false);
     this.bestBefore = this.settings.best;
     this.ui.race();
+    arcadeLaunch();
     this.ui.hudVisible(false);
     this.audio.setMusic('none', 0.3);
     this.audio.setMusicIntensity(0.25);
@@ -474,4 +476,3 @@ export class Game {
     this.audio.update(dt, quiet || p.wreckT > 0 ? null : en, this.state === 'race' ? this.rivals : [], l);
   }
 }
-
